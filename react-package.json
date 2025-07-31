@@ -1,0 +1,29 @@
+{
+  "name": "billboard-image-utils",
+  "version": "1.0.0",
+  "description": "React utilities for handling compressed base64 images from Django backend",
+  "main": "react-image-utils.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [
+    "react",
+    "image",
+    "compression",
+    "base64",
+    "django",
+    "billboard"
+  ],
+  "author": "Your Name",
+  "license": "MIT",
+  "dependencies": {
+    "pako": "^2.1.0",
+    "react": "^18.0.0"
+  },
+  "devDependencies": {
+    "@types/pako": "^2.0.3"
+  },
+  "peerDependencies": {
+    "react": ">=16.8.0"
+  }
+} 
