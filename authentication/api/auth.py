@@ -62,6 +62,8 @@ class MyTokenObtainPairView(TokenObtainPairView):
 # This ensures the token cannot be used again after logout
 class LogoutAPIView(APIView):
     @extend_schema(
+            tags=['Authentication'],
+
         summary="Logout",
         description="Logout user by blacklisting the refresh token",
         examples=[

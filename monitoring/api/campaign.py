@@ -3,53 +3,73 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from django_filters.rest_framework import DjangoFilterBackend
-from django.db.models import Q, Count
 from django.utils import timezone
-from datetime import datetime, date
-from drf_spectacular.utils import extend_schema, OpenApiParameter
+from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiExample
 
 from monitoring.models import Campaign, Billboard
 from monitoring.serializers_all.campaign import (
-    CampaignSerializer, CampaignListSerializer, CampaignCreateSerializer,
-    CampaignUpdateSerializer, CampaignPartialUpdateSerializer, CampaignFilterSerializer,
-    CampaignAddBillboardSerializer, CampaignRemoveBillboardSerializer
+    MonitoringCampaignSerializer, MonitoringCampaignListSerializer, MonitoringCampaignCreateSerializer,
+    MonitoringCampaignUpdateSerializer, MonitoringCampaignPartialUpdateSerializer, MonitoringCampaignFilterSerializer,
+    MonitoringCampaignAddBillboardSerializer, MonitoringCampaignRemoveBillboardSerializer
 )
 from shared.pagination import CustomPageNumberPagination
 
 
+@extend_schema(
+    tags=['Monitoring-Campaigns'],
+    summary="Monitoring Campaign Management",
+    description="""
+    **Monitoring Campaign Management API**
+    
+    This API provides CRUD operations for managing monitoring campaigns.
+    
+    **Features:**
+    - Create new monitoring campaigns
+    - Retrieve campaign details and lists
+    - Update campaign information
+    - Delete campaigns
+    - Manage billboard associations
+    
+    **Supported Operations:**
+    - `GET /api/monitoring/campaigns/` - List all campaigns
+    - `GET /api/monitoring/campaigns/{id}/` - Get specific campaign details
+    - `POST /api/monitoring/campaigns/` - Create new campaign
+    - `PATCH /api/monitoring/campaigns/{id}/` - Update campaign (partial)
+    - `DELETE /api/monitoring/campaigns/{id}/` - Delete campaign
+    """
+)
 class CampaignViewSet(viewsets.ModelViewSet):
     """
-    ViewSet for Campaign CRUD operations with filtering and search
+    ViewSet for Monitoring Campaign CRUD operations with filtering and search
     """
     queryset = Campaign.objects.all()
-    serializer_class = CampaignSerializer
-    permission_classes = [IsAuthenticated]
+    serializer_class = MonitoringCampaignSerializer
     pagination_class = CustomPageNumberPagination
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = [
-        'monthly_visit', 'is_active'
+        'is_active', 'monthly_visit'
     ]
     search_fields = ['name', 'description']
     ordering_fields = [
-        'name', 'start_date', 'end_date', 'monthly_visit', 'created_at', 'updated_at'
+        'name', 'start_date', 'end_date', 'created_at', 'updated_at'
     ]
     ordering = ['-created_at']
 
     def get_serializer_class(self):
         """Return appropriate serializer class based on action"""
         if self.action == 'list':
-            return CampaignListSerializer
+            return MonitoringCampaignListSerializer
         elif self.action == 'create':
-            return CampaignCreateSerializer
+            return MonitoringCampaignCreateSerializer
         elif self.action == 'update':
-            return CampaignUpdateSerializer
+            return MonitoringCampaignUpdateSerializer
         elif self.action == 'partial_update':
-            return CampaignPartialUpdateSerializer
+            return MonitoringCampaignPartialUpdateSerializer
         elif self.action == 'add_billboard':
-            return CampaignAddBillboardSerializer
+            return MonitoringCampaignAddBillboardSerializer
         elif self.action == 'remove_billboard':
-            return CampaignRemoveBillboardSerializer
-        return CampaignSerializer
+            return MonitoringCampaignRemoveBillboardSerializer
+        return MonitoringCampaignSerializer
 
     def get_queryset(self):
         """Custom queryset with filtering and user-based access control"""
@@ -68,7 +88,7 @@ class CampaignViewSet(viewsets.ModelViewSet):
                 queryset = queryset.filter(user=user)
         
         # Apply custom filters
-        filter_serializer = CampaignFilterSerializer(data=self.request.query_params)
+        filter_serializer = MonitoringCampaignFilterSerializer(data=self.request.query_params)
         if filter_serializer.is_valid():
             filters = filter_serializer.validated_data
             
@@ -88,27 +108,15 @@ class CampaignViewSet(viewsets.ModelViewSet):
                 elif status_filter == 'completed':
                     queryset = queryset.filter(end_date__lt=today)
             
-            # Monthly visit filter
-            if filters.get('monthly_visit'):
-                queryset = queryset.filter(monthly_visit=filters['monthly_visit'])
-            
             # Active status filter
             if filters.get('is_active') is not None:
                 queryset = queryset.filter(is_active=filters['is_active'])
             
             # Date range filters
-            if filters.get('start_date_after'):
-                queryset = queryset.filter(start_date__gte=filters['start_date_after'])
-            if filters.get('start_date_before'):
-                queryset = queryset.filter(start_date__lte=filters['start_date_before'])
-            if filters.get('end_date_after'):
-                queryset = queryset.filter(end_date__gte=filters['end_date_after'])
-            if filters.get('end_date_before'):
-                queryset = queryset.filter(end_date__lte=filters['end_date_before'])
-            if filters.get('created_after'):
-                queryset = queryset.filter(created_at__gte=filters['created_after'])
-            if filters.get('created_before'):
-                queryset = queryset.filter(created_at__lte=filters['created_before'])
+            if filters.get('start_date'):
+                queryset = queryset.filter(start_date__gte=filters['start_date'])
+            if filters.get('end_date'):
+                queryset = queryset.filter(end_date__lte=filters['end_date'])
             
             # Has billboards filter
             if filters.get('has_billboards') is not None:
@@ -132,96 +140,129 @@ class CampaignViewSet(viewsets.ModelViewSet):
         serializer.save(last_updated_by=self.request.user)
 
     @extend_schema(
-        summary="Get active campaigns",
-        description="Retrieve all currently active campaigns"
+        summary="List monitoring campaigns",
+        description="Get a paginated list of all monitoring campaigns",
+        parameters=[
+            OpenApiParameter(name='name', type=str, description='Filter by campaign name'),
+            OpenApiParameter(name='status', type=str, description='Filter by status (active, upcoming, completed)'),
+            OpenApiParameter(name='is_active', type=bool, description='Filter by active status'),
+            OpenApiParameter(name='monthly_visit', type=int, description='Filter by monthly visits'),
+            OpenApiParameter(name='search', type=str, description='Search in name and description'),
+            OpenApiParameter(name='page', type=int, description='Page number'),
+            OpenApiParameter(name='page_size', type=int, description='Number of results per page'),
+        ],
+        responses={200: MonitoringCampaignListSerializer(many=True)}
+    )
+    def list(self, request, *args, **kwargs):
+        return super().list(request, *args, **kwargs)
+
+    @extend_schema(
+        summary="Get monitoring campaign details",
+        description="Get detailed information about a specific monitoring campaign",
+        responses={200: MonitoringCampaignSerializer}
+    )
+    def retrieve(self, request, *args, **kwargs):
+        return super().retrieve(request, *args, **kwargs)
+
+    @extend_schema(
+        summary="Create new monitoring campaign",
+        description="Create a new monitoring campaign",
+        request=MonitoringCampaignCreateSerializer,
+        responses={201: MonitoringCampaignSerializer}
+    )
+    def create(self, request, *args, **kwargs):
+        return super().create(request, *args, **kwargs)
+
+    @extend_schema(
+        summary="Update monitoring campaign",
+        description="Update monitoring campaign information",
+        request=MonitoringCampaignUpdateSerializer,
+        responses={200: MonitoringCampaignSerializer}
+    )
+    def update(self, request, *args, **kwargs):
+        return super().update(request, *args, **kwargs)
+
+    @extend_schema(
+        summary="Partial update monitoring campaign",
+        description="Partially update monitoring campaign fields",
+        request=MonitoringCampaignPartialUpdateSerializer,
+        responses={200: MonitoringCampaignSerializer}
+    )
+    def partial_update(self, request, *args, **kwargs):
+        return super().partial_update(request, *args, **kwargs)
+
+    @extend_schema(
+        summary="Delete monitoring campaign",
+        description="Delete a monitoring campaign permanently",
+        responses={
+            204: {"description": "Campaign deleted successfully"},
+            404: {"description": "Campaign not found"}
+        }
+    )
+    def destroy(self, request, *args, **kwargs):
+        return super().destroy(request, *args, **kwargs)
+
+    @extend_schema(
+        summary="Get active monitoring campaigns",
+        description="Retrieve all currently active monitoring campaigns"
     )
     @action(detail=False, methods=['get'])
     def active(self, request):
-        """Get all currently active campaigns"""
+        """Get all currently active monitoring campaigns"""
         today = timezone.now().date()
         queryset = self.get_queryset().filter(start_date__lte=today, end_date__gte=today)
         
         page = self.paginate_queryset(queryset)
         if page is not None:
-            serializer = CampaignListSerializer(page, many=True)
+            serializer = MonitoringCampaignListSerializer(page, many=True)
             return self.get_paginated_response(serializer.data)
         
-        serializer = CampaignListSerializer(queryset, many=True)
+        serializer = MonitoringCampaignListSerializer(queryset, many=True)
         return Response(serializer.data)
 
     @extend_schema(
-        summary="Get upcoming campaigns",
-        description="Retrieve all upcoming campaigns"
+        summary="Get upcoming monitoring campaigns",
+        description="Retrieve all upcoming monitoring campaigns"
     )
     @action(detail=False, methods=['get'])
     def upcoming(self, request):
-        """Get all upcoming campaigns"""
+        """Get all upcoming monitoring campaigns"""
         today = timezone.now().date()
         queryset = self.get_queryset().filter(start_date__gt=today)
         
         page = self.paginate_queryset(queryset)
         if page is not None:
-            serializer = CampaignListSerializer(page, many=True)
+            serializer = MonitoringCampaignListSerializer(page, many=True)
             return self.get_paginated_response(serializer.data)
         
-        serializer = CampaignListSerializer(queryset, many=True)
+        serializer = MonitoringCampaignListSerializer(queryset, many=True)
         return Response(serializer.data)
 
     @extend_schema(
-        summary="Get completed campaigns",
-        description="Retrieve all completed campaigns"
+        summary="Get completed monitoring campaigns",
+        description="Retrieve all completed monitoring campaigns"
     )
     @action(detail=False, methods=['get'])
     def completed(self, request):
-        """Get all completed campaigns"""
+        """Get all completed monitoring campaigns"""
         today = timezone.now().date()
         queryset = self.get_queryset().filter(end_date__lt=today)
         
         page = self.paginate_queryset(queryset)
         if page is not None:
-            serializer = CampaignListSerializer(page, many=True)
+            serializer = MonitoringCampaignListSerializer(page, many=True)
             return self.get_paginated_response(serializer.data)
         
-        serializer = CampaignListSerializer(queryset, many=True)
+        serializer = MonitoringCampaignListSerializer(queryset, many=True)
         return Response(serializer.data)
 
     @extend_schema(
-        summary="Get campaigns by monthly visit frequency",
-        parameters=[
-            OpenApiParameter(name='monthly_visit', type=int, description='Filter by monthly visit frequency (1-4)'),
-        ]
-    )
-    @action(detail=False, methods=['get'])
-    def by_monthly_visit(self, request):
-        """Get campaigns grouped by monthly visit frequency"""
-        monthly_visit = request.query_params.get('monthly_visit')
-        
-        if monthly_visit:
-            try:
-                monthly_visit = int(monthly_visit)
-                if monthly_visit not in [1, 2, 3, 4]:
-                    return Response({'error': 'Monthly visit must be 1, 2, 3, or 4'}, status=status.HTTP_400_BAD_REQUEST)
-                queryset = self.get_queryset().filter(monthly_visit=monthly_visit)
-            except ValueError:
-                return Response({'error': 'Invalid monthly visit value'}, status=status.HTTP_400_BAD_REQUEST)
-        else:
-            queryset = self.get_queryset()
-        
-        page = self.paginate_queryset(queryset)
-        if page is not None:
-            serializer = CampaignListSerializer(page, many=True)
-            return self.get_paginated_response(serializer.data)
-        
-        serializer = CampaignListSerializer(queryset, many=True)
-        return Response(serializer.data)
-
-    @extend_schema(
-        summary="Toggle campaign active status",
-        description="Toggle the active status of a campaign"
+        summary="Toggle monitoring campaign active status",
+        description="Toggle the active status of a monitoring campaign"
     )
     @action(detail=True, methods=['post'])
     def toggle_active(self, request, pk=None):
-        """Toggle campaign active status"""
+        """Toggle monitoring campaign active status"""
         campaign = self.get_object()
         campaign.is_active = not campaign.is_active
         campaign.last_updated_by = request.user
@@ -229,14 +270,14 @@ class CampaignViewSet(viewsets.ModelViewSet):
         return Response({'is_active': campaign.is_active})
 
     @extend_schema(
-        summary="Add billboard to campaign",
-        request=CampaignAddBillboardSerializer,
+        summary="Add billboard to monitoring campaign",
+        request=MonitoringCampaignAddBillboardSerializer,
     )
     @action(detail=True, methods=['post'])
     def add_billboard(self, request, pk=None):
-        """Add a billboard to the campaign"""
+        """Add a billboard to the monitoring campaign"""
         campaign = self.get_object()
-        serializer = CampaignAddBillboardSerializer(data=request.data)
+        serializer = MonitoringCampaignAddBillboardSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         
         billboard_id = serializer.validated_data['billboard_id']
@@ -246,26 +287,26 @@ class CampaignViewSet(viewsets.ModelViewSet):
             
             if success:
                 return Response({
-                    'message': 'Billboard added to campaign successfully',
+                    'message': 'Billboard added to monitoring campaign successfully',
                     'billboard_count': campaign.billboard_count
                 })
             else:
                 return Response({
-                    'message': 'Billboard is already in this campaign',
+                    'message': 'Billboard is already in this monitoring campaign',
                     'billboard_count': campaign.billboard_count
                 })
         except Billboard.DoesNotExist:
             return Response({'error': 'Billboard not found'}, status=status.HTTP_404_NOT_FOUND)
 
     @extend_schema(
-        summary="Remove billboard from campaign",
-        request=CampaignRemoveBillboardSerializer,
+        summary="Remove billboard from monitoring campaign",
+        request=MonitoringCampaignRemoveBillboardSerializer,
     )
     @action(detail=True, methods=['post'])
     def remove_billboard(self, request, pk=None):
-        """Remove a billboard from the campaign"""
+        """Remove a billboard from the monitoring campaign"""
         campaign = self.get_object()
-        serializer = CampaignRemoveBillboardSerializer(data=request.data)
+        serializer = MonitoringCampaignRemoveBillboardSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         
         billboard_id = serializer.validated_data['billboard_id']
@@ -275,114 +316,13 @@ class CampaignViewSet(viewsets.ModelViewSet):
             
             if success:
                 return Response({
-                    'message': 'Billboard removed from campaign successfully',
+                    'message': 'Billboard removed from monitoring campaign successfully',
                     'billboard_count': campaign.billboard_count
                 })
             else:
                 return Response({
-                    'message': 'Billboard is not in this campaign',
+                    'message': 'Billboard is not in this monitoring campaign',
                     'billboard_count': campaign.billboard_count
                 })
         except Billboard.DoesNotExist:
-            return Response({'error': 'Billboard not found'}, status=status.HTTP_404_NOT_FOUND)
-
-    @extend_schema(
-        summary="Get campaign billboards by location type",
-        parameters=[
-            OpenApiParameter(name='location_type', type=str, description='Filter by location type'),
-        ]
-    )
-    @action(detail=True, methods=['get'])
-    def billboards_by_location(self, request, pk=None):
-        """Get campaign billboards filtered by location type"""
-        campaign = self.get_object()
-        location_type = request.query_params.get('location_type')
-        
-        if location_type:
-            billboards = campaign.get_billboards_by_location(location_type)
-        else:
-            billboards = campaign.billboards.all()
-        
-        from monitoring.serializers_all.billboard import BillboardSerializer
-        serializer = BillboardSerializer(billboards, many=True)
-        return Response(serializer.data)
-
-    @extend_schema(
-        summary="Get campaign billboards by structure type",
-        parameters=[
-            OpenApiParameter(name='structure_type', type=str, description='Filter by structure type'),
-        ]
-    )
-    @action(detail=True, methods=['get'])
-    def billboards_by_structure(self, request, pk=None):
-        """Get campaign billboards filtered by structure type"""
-        campaign = self.get_object()
-        structure_type = request.query_params.get('structure_type')
-        
-        if structure_type:
-            billboards = campaign.get_billboards_by_structure(structure_type)
-        else:
-            billboards = campaign.billboards.all()
-        
-        from monitoring.serializers_all.billboard import BillboardSerializer
-        serializer = BillboardSerializer(billboards, many=True)
-        return Response(serializer.data)
-
-    @extend_schema(
-        summary="Get active billboards in campaign",
-        description="Get only active billboards in the campaign"
-    )
-    @action(detail=True, methods=['get'])
-    def active_billboards(self, request, pk=None):
-        """Get only active billboards in the campaign"""
-        campaign = self.get_object()
-        billboards = campaign.get_active_billboards()
-        
-        from monitoring.serializers_all.billboard import BillboardSerializer
-        serializer = BillboardSerializer(billboards, many=True)
-        return Response(serializer.data)
-
-    @extend_schema(
-        summary="Get campaign statistics",
-        description="Get comprehensive statistics about campaigns"
-    )
-    @action(detail=False, methods=['get'])
-    def stats(self, request):
-        """Get campaign statistics"""
-        queryset = self.get_queryset()
-        
-        total_campaigns = queryset.count()
-        active_campaigns = queryset.filter(is_active=True).count()
-        inactive_campaigns = queryset.filter(is_active=False).count()
-        
-        # Status breakdown
-        today = timezone.now().date()
-        current_campaigns = queryset.filter(start_date__lte=today, end_date__gte=today).count()
-        upcoming_campaigns = queryset.filter(start_date__gt=today).count()
-        completed_campaigns = queryset.filter(end_date__lt=today).count()
-        
-        # Monthly visit statistics
-        monthly_visit_stats = queryset.values('monthly_visit').annotate(
-            count=Count('id')
-        ).order_by('monthly_visit')
-        
-        # Campaigns with billboards
-        campaigns_with_billboards = queryset.filter(billboards__isnull=False).distinct().count()
-        campaigns_without_billboards = queryset.filter(billboards__isnull=True).count()
-        
-        # Recent campaigns (last 30 days)
-        thirty_days_ago = timezone.now() - timezone.timedelta(days=30)
-        recent_campaigns = queryset.filter(created_at__gte=thirty_days_ago).count()
-        
-        return Response({
-            'total_campaigns': total_campaigns,
-            'active_campaigns': active_campaigns,
-            'inactive_campaigns': inactive_campaigns,
-            'current_campaigns': current_campaigns,
-            'upcoming_campaigns': upcoming_campaigns,
-            'completed_campaigns': completed_campaigns,
-            'campaigns_with_billboards': campaigns_with_billboards,
-            'campaigns_without_billboards': campaigns_without_billboards,
-            'recent_campaigns': recent_campaigns,
-            'monthly_visit_stats': monthly_visit_stats,
-        }) 
+            return Response({'error': 'Billboard not found'}, status=status.HTTP_404_NOT_FOUND) 

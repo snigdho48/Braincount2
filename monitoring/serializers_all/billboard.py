@@ -3,8 +3,8 @@ from monitoring.models import Billboard
 import base64
 
 
-class BillboardSerializer(serializers.ModelSerializer):
-    """Serializer for Billboard model"""
+class MonitoringBillboardSerializer(serializers.ModelSerializer):
+    """Main Billboard serializer for all operations"""
     
     conditions_list = serializers.ReadOnlyField()
     primary_condition = serializers.ReadOnlyField()
@@ -12,10 +12,10 @@ class BillboardSerializer(serializers.ModelSerializer):
     class Meta:
         model = Billboard
         fields = '__all__'
-        read_only_fields = ('created_at', 'updated_at')
+        read_only_fields = ('created_at', 'updated_at', 'conditions_list', 'primary_condition')
 
 
-class BillboardListSerializer(serializers.ModelSerializer):
+class MonitoringBillboardListSerializer(serializers.ModelSerializer):
     """Serializer for listing Billboard with basic info"""
     
     conditions_list = serializers.ReadOnlyField()
@@ -30,7 +30,7 @@ class BillboardListSerializer(serializers.ModelSerializer):
         )
 
 
-class BillboardDetailSerializer(serializers.ModelSerializer):
+class MonitoringBillboardDetailSerializer(serializers.ModelSerializer):
     """Serializer for detailed Billboard view"""
     
     panel_area = serializers.ReadOnlyField()
@@ -44,70 +44,25 @@ class BillboardDetailSerializer(serializers.ModelSerializer):
     class Meta:
         model = Billboard
         fields = '__all__'
-        read_only_fields = ('created_at', 'updated_at')
+        read_only_fields = ('created_at', 'updated_at', 'panel_area', 'visibility_zone_area', 'status_summary', 'primary_image', 'image_count', 'conditions_list', 'primary_condition')
 
 
-class BillboardStatusSerializer(serializers.ModelSerializer):
-    """Serializer for updating billboard status"""
-    
-    class Meta:
-        model = Billboard
-        fields = ('is_active', 'condition')
-
-
-class BillboardConditionSerializer(serializers.ModelSerializer):
-    """Serializer for updating billboard condition"""
-    
-    class Meta:
-        model = Billboard
-        fields = ('condition',)
-
-
-class BillboardActiveSerializer(serializers.ModelSerializer):
-    """Serializer for updating billboard active status"""
-    
-    class Meta:
-        model = Billboard
-        fields = ('is_active',)
-
-
-class BillboardAddConditionSerializer(serializers.Serializer):
-    """Serializer for adding a condition to billboard"""
-    condition = serializers.CharField(max_length=50, help_text="Condition to add")
-
-
-class BillboardRemoveConditionSerializer(serializers.Serializer):
-    """Serializer for removing a condition from billboard"""
-    condition = serializers.CharField(max_length=50, help_text="Condition to remove")
-
-
-class BillboardSetConditionsSerializer(serializers.Serializer):
-    """Serializer for setting multiple conditions"""
-    conditions = serializers.CharField(
-        max_length=500, 
-        help_text="Comma-separated conditions (e.g., good,maintenance,damaged)"
+class BillboardImageInputSerializer(serializers.Serializer):
+    """Serializer for input image data when creating/updating billboards"""
+    data = serializers.CharField(
+        help_text="Base64 encoded image data or data URL (e.g., data:image/jpeg;base64,/9j/4AAQ...)"
     )
-
-
-class BillboardAddImageSerializer(serializers.Serializer):
-    """Serializer for adding a compressed base64 image to billboard"""
-    image_data = serializers.CharField(
-        help_text="Base64 encoded image data or data URL"
+    type = serializers.CharField(
+        default="jpeg",
+        help_text="Image type (jpeg, png, gif, etc.)"
     )
     caption = serializers.CharField(
-        max_length=255, 
-        required=False, 
         default="",
         help_text="Image caption/description"
     )
     is_primary = serializers.BooleanField(
         default=False,
         help_text="Whether this should be the primary image"
-    )
-    image_type = serializers.CharField(
-        max_length=20,
-        default="jpeg",
-        help_text="Image type (jpeg, png, gif, etc.)"
     )
     compress = serializers.BooleanField(
         default=True,
@@ -119,100 +74,13 @@ class BillboardAddImageSerializer(serializers.Serializer):
         default=85,
         help_text="JPEG compression quality (1-100, higher = better quality)"
     )
-    max_width = serializers.IntegerField(
-        min_value=100,
-        max_value=4000,
-        default=1920,
-        help_text="Maximum image width in pixels"
-    )
-    max_height = serializers.IntegerField(
-        min_value=100,
-        max_value=4000,
-        default=1080,
-        help_text="Maximum image height in pixels"
-    )
-    
-    def validate_image_data(self, value):
-        """Validate base64 image data"""
-        try:
-            # Remove data URL prefix if present
-            if value.startswith('data:image/'):
-                value = value.split(',')[1]
-            
-            # Validate base64
-            base64.b64decode(value)
-            return value
-        except Exception as e:
-            raise serializers.ValidationError(f"Invalid base64 image data: {str(e)}")
-    
-    def validate_quality(self, value):
-        """Validate quality parameter"""
-        if value < 1 or value > 100:
-            raise serializers.ValidationError("Quality must be between 1 and 100")
-        return value
 
 
-class BillboardRemoveImageSerializer(serializers.Serializer):
-    """Serializer for removing an image from billboard"""
-    image_index = serializers.IntegerField(
-        min_value=0,
-        help_text="Index of the image to remove"
-    )
-
-
-class BillboardSetPrimaryImageSerializer(serializers.Serializer):
-    """Serializer for setting primary image"""
-    image_index = serializers.IntegerField(
-        min_value=0,
-        help_text="Index of the image to set as primary"
-    )
-
-
-class BillboardImageSerializer(serializers.Serializer):
-    """Serializer for individual image data"""
-    data = serializers.CharField(help_text="Base64 encoded image data")
-    type = serializers.CharField(help_text="Image type (jpeg, png, etc.)")
-    caption = serializers.CharField(help_text="Image caption")
-    is_primary = serializers.BooleanField(help_text="Whether this is the primary image")
-    created_at = serializers.CharField(help_text="Creation timestamp")
-    compressed = serializers.BooleanField(help_text="Whether the image is compressed")
-    data_url = serializers.CharField(help_text="Complete data URL for display")
-
-
-# Filter Serializers
-class BillboardFilterSerializer(serializers.Serializer):
-    """Filter serializer for Billboard"""
-    name = serializers.CharField(required=False)
-    is_active = serializers.BooleanField(required=False)
-    condition = serializers.CharField(required=False)
-    location_type = serializers.CharField(required=False)
-    structure_type = serializers.CharField(required=False)
-    user = serializers.IntegerField(required=False)
-    created_by = serializers.IntegerField(required=False)
-
-
-class BillboardSearchSerializer(serializers.Serializer):
-    """Search serializer for Billboard"""
-    search = serializers.CharField(required=False)
-    condition_in = serializers.ListField(
-        child=serializers.CharField(),
-        required=False
-    )
-    location_type_in = serializers.ListField(
-        child=serializers.CharField(),
-        required=False
-    )
-    structure_type_in = serializers.ListField(
-        child=serializers.CharField(),
-        required=False
-    )
-
-
-class BillboardCreateSerializer(serializers.ModelSerializer):
+class MonitoringBillboardCreateSerializer(serializers.ModelSerializer):
     """Serializer for creating billboards with optional image compression"""
     
     images = serializers.ListField(
-        child=serializers.DictField(),
+        child=BillboardImageInputSerializer(),
         required=False,
         default=list,
         help_text="List of image objects with compression options"
@@ -263,11 +131,11 @@ class BillboardCreateSerializer(serializers.ModelSerializer):
         return billboard
 
 
-class BillboardUpdateSerializer(serializers.ModelSerializer):
+class MonitoringBillboardUpdateSerializer(serializers.ModelSerializer):
     """Serializer for updating billboards with optional image compression"""
     
     images = serializers.ListField(
-        child=serializers.DictField(),
+        child=BillboardImageInputSerializer(),
         required=False,
         help_text="List of image objects with compression options (replaces existing images)"
     )
@@ -320,11 +188,11 @@ class BillboardUpdateSerializer(serializers.ModelSerializer):
         return instance
 
 
-class BillboardPartialUpdateSerializer(serializers.ModelSerializer):
+class MonitoringBillboardPartialUpdateSerializer(serializers.ModelSerializer):
     """Serializer for partial updates with image compression"""
     
     images = serializers.ListField(
-        child=serializers.DictField(),
+        child=BillboardImageInputSerializer(),
         required=False,
         help_text="List of image objects with compression options"
     )

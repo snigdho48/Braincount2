@@ -8,8 +8,8 @@ from shared.constants import (
 import base64
 
 
-class UserSerializer(serializers.ModelSerializer):
-    """Serializer for User model"""
+class MeasurementUserSerializer(serializers.ModelSerializer):
+    """Serializer for User model in measurement app"""
     class Meta:
         model = CustomUser
         fields = ['id', 'username', 'first_name', 'last_name', 'email']
@@ -17,31 +17,17 @@ class UserSerializer(serializers.ModelSerializer):
 
 class BillboardSerializer(serializers.ModelSerializer):
     """Main Billboard serializer"""
-    user = UserSerializer(read_only=True)
-    created_by = UserSerializer(read_only=True)
-    last_updated_by = UserSerializer(read_only=True)
+    user = MeasurementUserSerializer(read_only=True)
+    created_by = MeasurementUserSerializer(read_only=True)
+    last_updated_by = MeasurementUserSerializer(read_only=True)
     panel_area = serializers.ReadOnlyField()
     visibility_zone_area = serializers.ReadOnlyField()
     image_count = serializers.ReadOnlyField()
     
     class Meta:
         model = Billboard
-        fields = [
-            'id', 'user', 'name', 'created_at', 'updated_at', 'is_active',
-            'height_from_ground', 'panel_height', 'panel_width',
-            'angle', 'radius', 'location_type', 'traffic_direction',
-            'facing_info', 'obstruction_info', 'angle_to_road',
-            'road_bearing', 'road_width', 'parallel_to_road_elevation',
-            'structure_type', 'screen_resolution',
-            'has_sound', 'has_night_light', 'has_spot_light', 'has_back_light',
-            'opt_hour_info', 'distance_of_closest_neighbor', 'total_neighbors',
-            'observation_zone_info', 'visible_zone_info',
-            'latitude', 'longitude', 'address',
-            'created_by', 'last_updated_by',
-            'panel_area', 'visibility_zone_area',
-            'images', 'image_count'
-        ]
-        read_only_fields = ['id', 'created_at', 'updated_at', 'created_by', 'last_updated_by']
+        fields ='__all__'
+        read_only_fields = ['id', 'created_at', 'updated_at', 'created_by', 'last_updated_by', 'panel_area', 'visibility_zone_area', 'image_count']
     
     def validate_name(self, value):
         """Validate billboard name uniqueness"""
@@ -125,7 +111,7 @@ class BillboardSerializer(serializers.ModelSerializer):
 
 class BillboardListSerializer(serializers.ModelSerializer):
     """Simplified serializer for billboard lists"""
-    user = UserSerializer(read_only=True)
+    user = MeasurementUserSerializer(read_only=True)
     panel_area = serializers.ReadOnlyField()
     location_type_display = serializers.CharField(source='get_location_type_display', read_only=True)
     structure_type_display = serializers.CharField(source='get_structure_type_display', read_only=True)
@@ -137,6 +123,22 @@ class BillboardListSerializer(serializers.ModelSerializer):
             'structure_type', 'structure_type_display', 'panel_area',
             'height_from_ground', 'created_at'
         ]
+
+
+class BillboardDetailSerializer(serializers.ModelSerializer):
+    """Serializer for detailed Billboard view"""
+    
+    user = MeasurementUserSerializer(read_only=True)
+    created_by = MeasurementUserSerializer(read_only=True)
+    last_updated_by = MeasurementUserSerializer(read_only=True)
+    panel_area = serializers.ReadOnlyField()
+    visibility_zone_area = serializers.ReadOnlyField()
+    image_count = serializers.ReadOnlyField()
+    
+    class Meta:
+        model = Billboard
+        fields = '__all__'
+        read_only_fields = ('created_at', 'updated_at')
 
 
 class BillboardCreateSerializer(serializers.ModelSerializer):
@@ -152,7 +154,7 @@ class BillboardCreateSerializer(serializers.ModelSerializer):
     class Meta:
         model = Billboard
         fields = [
-            'name', 'height_from_ground', 'panel_height', 'panel_width',
+            'name', 'is_active', 'height_from_ground', 'panel_height', 'panel_width',
             'angle', 'radius', 'location_type', 'traffic_direction',
             'facing_info', 'obstruction_info', 'angle_to_road',
             'road_bearing', 'road_width', 'parallel_to_road_elevation',
@@ -160,7 +162,7 @@ class BillboardCreateSerializer(serializers.ModelSerializer):
             'has_sound', 'has_night_light', 'has_spot_light', 'has_back_light',
             'opt_hour_info', 'distance_of_closest_neighbor', 'total_neighbors',
             'observation_zone_info', 'visible_zone_info',
-            'latitude', 'longitude', 'address',
+            'latitude', 'longitude', 'address', 'type',
             'images'
         ]
     
@@ -230,18 +232,8 @@ class BillboardUpdateSerializer(serializers.ModelSerializer):
     
     class Meta:
         model = Billboard
-        fields = [
-            'name', 'is_active', 'height_from_ground', 'panel_height', 'panel_width',
-            'angle', 'radius', 'location_type', 'traffic_direction',
-            'facing_info', 'obstruction_info', 'angle_to_road',
-            'road_bearing', 'road_width', 'parallel_to_road_elevation',
-            'structure_type', 'screen_resolution',
-            'has_sound', 'has_night_light', 'has_spot_light', 'has_back_light',
-            'opt_hour_info', 'distance_of_closest_neighbor', 'total_neighbors',
-            'observation_zone_info', 'visible_zone_info',
-            'latitude', 'longitude', 'address',
-            'images'
-        ]
+        fields = '__all__'
+        read_only_fields = ('created_at', 'updated_at', 'created_by', 'last_updated_by')
     
     def validate_name(self, value):
         """Validate billboard name uniqueness (excluding current instance)"""
@@ -313,7 +305,7 @@ class BillboardPartialUpdateSerializer(serializers.ModelSerializer):
             'has_sound', 'has_night_light', 'has_spot_light', 'has_back_light',
             'opt_hour_info', 'distance_of_closest_neighbor', 'total_neighbors',
             'observation_zone_info', 'visible_zone_info',
-            'latitude', 'longitude', 'address',
+            'latitude', 'longitude', 'address', 'type',
             'images'
         ]
     

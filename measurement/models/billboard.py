@@ -11,7 +11,7 @@ import json
 import io
 from PIL import Image
 import gzip
-
+from shared.constants.billboard import BILLBOARD_TYPE,DEFAULT_BILLBOARD_TYPE
 class Billboard(models.Model):
     """
     Billboard model for measurement and analytics
@@ -164,7 +164,11 @@ class Billboard(models.Model):
         blank=True
     )
     address = models.TextField(blank=True)
-    
+    type=models.CharField(
+        max_length=20,
+        choices=BILLBOARD_TYPE,
+        default=DEFAULT_BILLBOARD_TYPE
+    )
     # Images field to store compressed base64 encoded images as JSON
     images = models.JSONField(
         default=list,

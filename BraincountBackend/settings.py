@@ -80,12 +80,6 @@ SIMPLE_JWT = {
 }
 
 REST_FRAMEWORK = {
-    'DEFAULT_AUTHENTICATION_CLASSES': [
-        'rest_framework_simplejwt.authentication.JWTAuthentication',
-    ],
-    'DEFAULT_PERMISSION_CLASSES': [
-        'rest_framework.permissions.IsAuthenticated',
-    ],
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
     'DEFAULT_PAGINATION_CLASS': 'shared.pagination.CustomPageNumberPagination',
     'PAGE_SIZE': 10,
@@ -97,62 +91,53 @@ SPECTACULAR_SETTINGS = {
     'REDOC_DIST': 'SIDECAR',
     'TITLE': 'Braincount Billboard Management API',
     'DESCRIPTION': '''
-    # Braincount Billboard Management System API
+    # Braincount Billboard Management API
     
-    This API provides comprehensive functionality for managing billboard campaigns, monitoring, and measurement.
+    **Separate Measurement and Monitoring Billboard Management System**
     
-    ## Features:
-    
-    ### 🔐 Authentication
-    - JWT-based authentication system
-    - User management with custom user model
-    - Role-based access control (Stuff/Client)
-    
-    ### 📊 Measurement App
-    - Campaign management with filtering and status tracking
-    - Billboard management with image compression
-    - XLSX data storage and retrieval
-    - Advanced filtering and search capabilities
-    
-    ### 📈 Monitoring App
-    - Campaign monitoring with visit frequency tracking
-    - Billboard condition monitoring
-    - Image compression and management
-    - Status tracking and analytics
-    
-    ### 🎯 Key Features
-    - **Image Compression**: Automatic base64 image compression with gzip
-    - **Advanced Filtering**: Multi-parameter filtering for campaigns and billboards
-    - **Status Management**: Automatic status updates based on dates
-    - **Pagination**: Custom pagination for all list endpoints
-    - **Statistics**: Comprehensive analytics and reporting
+    This API provides essential CRUD operations for managing billboards in two separate apps:
+    - **Measurement App**: For billboard measurement and analytics
+    - **Monitoring App**: For billboard monitoring and condition tracking
     
     ## Authentication
-    Use Bearer token authentication. Include your JWT token in the Authorization header:
-    ```
-    Authorization: Bearer <your_jwt_token>
-    ```
+    All endpoints require authentication except for the login endpoint. Use the login endpoint to obtain a JWT token, then include it in the Authorization header for all other requests.
     
-    ## Getting Started
-    1. Register a user at `/api/auth/register/`
-    2. Login at `/api/auth/login/` to get your JWT token
-    3. Use the token in subsequent API calls
-    ''',
+    ## API Structure
+    - **Authentication**: Login and logout operations
+    - **Measurement App**: Billboard and campaign management for analytics
+    - **Monitoring App**: Billboard and campaign management for monitoring
+    - **User Management**: User administration and management
+    
+   ''',
     'VERSION': '1.0.0',
-    'SERVE_INCLUDE_SCHEMA': False,
     'COMPONENT_SPLIT_REQUEST': True,
     'SCHEMA_PATH_PREFIX': '/api/',
-    'AUTHENTICATION': [
-        {
-            'type': 'http',
-            'scheme': 'bearer',
-            "bearerFormat": "Bearer",
-        }
-    ],
+    'SERVE_INCLUDE_SCHEMA': False,
     'TAGS': [
-        {'name': 'authentication', 'description': 'User authentication and management endpoints'},
-        {'name': 'measurement', 'description': 'Campaign and billboard measurement functionality'},
-        {'name': 'monitoring', 'description': 'Campaign and billboard monitoring functionality'},
+        {
+            'name': 'Authentication',
+            'description': 'Authentication and authorization endpoints',
+        },
+        {
+            'name': 'Measurement-Billboards',
+            'description': 'Billboard management for measurement and analytics',
+        },
+        {
+            'name': 'Measurement-Campaigns',
+            'description': 'Campaign management for measurement and analytics',
+        },
+        {
+            'name': 'Monitoring-Billboards',
+            'description': 'Billboard management for monitoring and maintenance',
+        },
+        {
+            'name': 'Monitoring-Campaigns',
+            'description': 'Campaign management for monitoring and maintenance',
+        },
+        {
+            'name': 'User Management',
+            'description': 'User administration and management',
+        },
     ],
     'CONTACT': {
         'name': 'Braincount Support',

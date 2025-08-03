@@ -10,13 +10,20 @@ CONDITION_CHOICES = [
         ('maintenance', 'Under Maintenance'),
         ('inactive', 'Inactive'),
     ]
+BILLBOARD_TYPE =[
+    ('LED', 'LED'),
+    ('DIGITAL', 'DIGITAL'),
+        ('STATIC', 'STATIC'),
+
+ 
+]
 
 # Monthly Visit Choices for Campaigns
 MONTHLY_VISIT_CHOICES = [
-    (1, '1 visit per month'),
-    (2, '2 visits per month'),
-    (3, '3 visits per month'),
-    (4, '4 visits per month'),
+    (1, '1'),
+    (2, '2'),
+    (3, '3'),
+    (4, '4'),
 ]
 
 # Location Types
@@ -64,3 +71,4 @@ DEFAULT_LOCATION_TYPE = 'urban'
 DEFAULT_TRAFFIC_DIRECTION = 'bidirectional'
 DEFAULT_STRUCTURE_TYPE = 'freestanding'
 DEFAULT_TOTAL_NEIGHBORS = 0 
+DEFAULT_BILLBOARD_TYPE = 'STATIC'

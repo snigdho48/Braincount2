@@ -1,15 +1,15 @@
 from rest_framework import serializers
 from measurement.models import Campaign, Billboard
-from measurement.serializers_all.billboard import BillboardListSerializer, UserSerializer
+from measurement.serializers_all.billboard import BillboardListSerializer, MeasurementUserSerializer
 from django.utils import timezone
 from shared.constants import CAMPAIGN_STATUS_CHOICES
 
 
 class CampaignSerializer(serializers.ModelSerializer):
     """Main Campaign serializer"""
-    user = UserSerializer(read_only=True)
-    created_by = UserSerializer(read_only=True)
-    last_updated_by = UserSerializer(read_only=True)
+    user = MeasurementUserSerializer(read_only=True)
+    created_by = MeasurementUserSerializer(read_only=True)
+    last_updated_by = MeasurementUserSerializer(read_only=True)
     billboards = BillboardListSerializer(many=True, read_only=True)
     billboard_count = serializers.ReadOnlyField()
     active_billboard_count = serializers.ReadOnlyField()
@@ -70,7 +70,7 @@ class CampaignSerializer(serializers.ModelSerializer):
 
 class CampaignListSerializer(serializers.ModelSerializer):
     """Simplified serializer for campaign lists"""
-    user = UserSerializer(read_only=True)
+    user = MeasurementUserSerializer(read_only=True)
     billboard_count = serializers.ReadOnlyField()
     active_billboard_count = serializers.ReadOnlyField()
     total_billboard_count = serializers.ReadOnlyField()
@@ -233,4 +233,45 @@ class CampaignFilterSerializer(serializers.Serializer):
         child=serializers.CharField(),
         required=False,
         help_text="Filter campaigns by billboard structure types (freestanding, building_mounted, etc.)"
-    ) 
+    )
+    is_active = serializers.BooleanField(required=False)
+    has_billboards = serializers.BooleanField(required=False)
+
+
+class CampaignPartialUpdateSerializer(serializers.ModelSerializer):
+    """Serializer for partial updates of campaigns"""
+    
+    class Meta:
+        model = Campaign
+        fields = [
+            'name', 'description', 'start_date', 'end_date', 
+            'is_active', 'status', 'xlsx_data'
+        ]
+    
+    def validate_name(self, value):
+        """Validate campaign name uniqueness (excluding current instance)"""
+        instance = self.instance
+        if Campaign.objects.filter(name=value).exclude(id=instance.id).exists():
+            raise serializers.ValidationError("A campaign with this name already exists.")
+        return value
+    
+    def validate(self, data):
+        """Validate campaign dates"""
+        start_date = data.get('start_date')
+        end_date = data.get('end_date')
+        
+        if start_date and end_date:
+            if start_date >= end_date:
+                raise serializers.ValidationError("End date must be after start date.")
+        
+        return data
+    
+    def update(self, instance, validated_data):
+        """Update campaign with user tracking"""
+        request = self.context.get('request')
+        if request and hasattr(request, 'user'):
+            validated_data['last_updated_by'] = request.user
+        return super().update(instance, validated_data)
+
+
+ 

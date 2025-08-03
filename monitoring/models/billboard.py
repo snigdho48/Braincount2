@@ -3,7 +3,7 @@ from django.utils import timezone
 from shared.constants import (
     LOCATION_TYPE_CHOICES, TRAFFIC_DIRECTION_CHOICES, STRUCTURE_TYPE_CHOICES,
     DEFAULT_LOCATION_TYPE, DEFAULT_TRAFFIC_DIRECTION, DEFAULT_STRUCTURE_TYPE,
-    DEFAULT_TOTAL_NEIGHBORS, CONDITION_CHOICES
+    DEFAULT_TOTAL_NEIGHBORS, CONDITION_CHOICES,DEFAULT_BILLBOARD_TYPE
 )
 from authentication.models import CustomUser
 import base64
@@ -11,6 +11,8 @@ import json
 import io
 from PIL import Image
 import gzip
+
+from shared.constants.billboard import BILLBOARD_TYPE
 
 class Billboard(models.Model):
     """
@@ -119,7 +121,11 @@ class Billboard(models.Model):
         choices=STRUCTURE_TYPE_CHOICES,
         default=DEFAULT_STRUCTURE_TYPE
     )
-    
+    type=models.CharField(
+        max_length=20,
+        choices=BILLBOARD_TYPE,
+        default=DEFAULT_BILLBOARD_TYPE
+    )   
     # Display Technology
     screen_resolution = models.CharField(
         max_length=50, 

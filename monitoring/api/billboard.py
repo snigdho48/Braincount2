@@ -1,62 +1,66 @@
 from rest_framework import viewsets, status
-from rest_framework.decorators import action
 from rest_framework.response import Response
 from django_filters import rest_framework as filters
-from drf_spectacular.utils import extend_schema, OpenApiParameter
-from django.db.models import Q, Count
+from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiExample
+from django.db.models import Q
 from django.utils import timezone
-from datetime import timedelta
 
 from monitoring.models import Billboard
 from monitoring.serializers_all import (
-    BillboardSerializer, BillboardListSerializer, BillboardDetailSerializer,
-    BillboardStatusSerializer, BillboardConditionSerializer, BillboardActiveSerializer,
-    BillboardAddConditionSerializer, BillboardRemoveConditionSerializer, BillboardSetConditionsSerializer,
-    BillboardAddImageSerializer, BillboardRemoveImageSerializer, BillboardSetPrimaryImageSerializer,
-    BillboardFilterSerializer, BillboardSearchSerializer, BillboardCreateSerializer,
-    BillboardUpdateSerializer, BillboardPartialUpdateSerializer
+    MonitoringBillboardSerializer, MonitoringBillboardListSerializer, MonitoringBillboardDetailSerializer,
+    MonitoringBillboardCreateSerializer, MonitoringBillboardUpdateSerializer, MonitoringBillboardPartialUpdateSerializer
 )
 
 
+@extend_schema(
+    tags=['Monitoring-Billboards'],
+    summary="Billboard Management",
+    description="""
+    **Simple Billboard Management API**
+    
+    This API provides basic CRUD operations for managing billboards.
+    
+    **Features:**
+    - Create new billboards with image support
+    - Retrieve billboard details and lists
+    - Update billboard information
+    - Delete billboards
+    
+    **Supported Operations:**
+    - `GET /api/billboards/` - List all billboards
+    - `GET /api/billboards/{id}/` - Get specific billboard details
+    - `POST /api/billboards/` - Create new billboard
+    - `PATCH /api/billboards/{id}/` - Update billboard (partial)
+    - `DELETE /api/billboards/{id}/` - Delete billboard
+    
+    **Image Support:**
+    - Base64 encoded images
+    - Automatic compression
+    - Multiple images per billboard
+    - Primary image designation
+    """
+)
 class BillboardViewSet(viewsets.ModelViewSet):
     """
-    ViewSet for managing billboards in monitoring
+    ViewSet for managing billboards with basic CRUD operations
     """
     queryset = Billboard.objects.all()
-    serializer_class = BillboardSerializer
+    serializer_class = MonitoringBillboardSerializer
     filter_backends = (filters.DjangoFilterBackend,)
     filterset_fields = ['is_active', 'location_type', 'structure_type']
     
     def get_serializer_class(self):
         if self.action == 'create':
-            return BillboardCreateSerializer
+            return MonitoringBillboardCreateSerializer
         elif self.action == 'update':
-            return BillboardUpdateSerializer
+            return MonitoringBillboardUpdateSerializer
         elif self.action == 'partial_update':
-            return BillboardPartialUpdateSerializer
+            return MonitoringBillboardPartialUpdateSerializer
         elif self.action == 'list':
-            return BillboardListSerializer
+            return MonitoringBillboardListSerializer
         elif self.action == 'retrieve':
-            return BillboardDetailSerializer
-        elif self.action == 'update_status':
-            return BillboardStatusSerializer
-        elif self.action == 'update_condition':
-            return BillboardConditionSerializer
-        elif self.action == 'toggle_active':
-            return BillboardActiveSerializer
-        elif self.action == 'add_condition':
-            return BillboardAddConditionSerializer
-        elif self.action == 'remove_condition':
-            return BillboardRemoveConditionSerializer
-        elif self.action == 'set_conditions':
-            return BillboardSetConditionsSerializer
-        elif self.action == 'add_image':
-            return BillboardAddImageSerializer
-        elif self.action == 'remove_image':
-            return BillboardRemoveImageSerializer
-        elif self.action == 'set_primary_image':
-            return BillboardSetPrimaryImageSerializer
-        return BillboardSerializer
+            return MonitoringBillboardDetailSerializer
+        return MonitoringBillboardSerializer
     
     def get_queryset(self):
         queryset = Billboard.objects.all()
@@ -64,28 +68,18 @@ class BillboardViewSet(viewsets.ModelViewSet):
         # Apply filters
         name = self.request.query_params.get('name')
         is_active = self.request.query_params.get('is_active')
-        condition = self.request.query_params.get('condition')
         location_type = self.request.query_params.get('location_type')
         structure_type = self.request.query_params.get('structure_type')
-        user = self.request.query_params.get('user')
-        created_by = self.request.query_params.get('created_by')
         search = self.request.query_params.get('search')
         
         if name:
             queryset = queryset.filter(name__icontains=name)
         if is_active is not None:
             queryset = queryset.filter(is_active=is_active.lower() == 'true')
-        if condition:
-            # Search for condition in comma-separated field
-            queryset = queryset.filter(condition__icontains=condition)
         if location_type:
             queryset = queryset.filter(location_type=location_type)
         if structure_type:
             queryset = queryset.filter(structure_type=structure_type)
-        if user:
-            queryset = queryset.filter(user_id=user)
-        if created_by:
-            queryset = queryset.filter(created_by_id=created_by)
         if search:
             queryset = queryset.filter(
                 Q(name__icontains=search) |
@@ -94,459 +88,244 @@ class BillboardViewSet(viewsets.ModelViewSet):
             )
         
         return queryset
-    
-    def create(self, request, *args, **kwargs):
-        """Create a new billboard with optional image compression"""
-        serializer = self.get_serializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        billboard = serializer.save()
-        
-        # Return detailed response with compression stats if images were processed
-        if billboard.images:
-            response_serializer = BillboardDetailSerializer(billboard)
-            response_data = response_serializer.data
-            
-            # Add compression stats
-            compressed_images = [img for img in billboard.images if img.get('compressed', False)]
-            if compressed_images:
-                total_compressed_size = sum(len(img['data']) for img in compressed_images)
-                response_data['compression_stats'] = {
-                    'total_images': len(billboard.images),
-                    'compressed_images': len(compressed_images),
-                    'compressed_size': total_compressed_size,
-                    'message': f'Created billboard with {len(billboard.images)} images'
-                }
-            
-            return Response(response_data, status=status.HTTP_201_CREATED)
-        
-        return super().create(request, *args, **kwargs)
-    
-    def update(self, request, *args, **kwargs):
-        """Update billboard with image compression support"""
-        partial = kwargs.pop('partial', False)
-        instance = self.get_object()
-        serializer = self.get_serializer(instance, data=request.data, partial=partial)
-        serializer.is_valid(raise_exception=True)
-        billboard = serializer.save()
-        
-        # Return detailed response with compression stats if images were processed
-        if billboard.images and 'images' in request.data:
-            response_serializer = BillboardDetailSerializer(billboard)
-            response_data = response_serializer.data
-            
-            # Add compression stats
-            compressed_images = [img for img in billboard.images if img.get('compressed', False)]
-            if compressed_images:
-                total_compressed_size = sum(len(img['data']) for img in compressed_images)
-                response_data['compression_stats'] = {
-                    'total_images': len(billboard.images),
-                    'compressed_images': len(compressed_images),
-                    'compressed_size': total_compressed_size,
-                    'message': f'Updated billboard with {len(billboard.images)} images'
-                }
-            
-            return Response(response_data)
-        
-        return super().update(request, *args, **kwargs)
-    
-    def partial_update(self, request, *args, **kwargs):
-        """Partial update billboard with image compression support"""
-        kwargs['partial'] = True
-        return self.update(request, *args, **kwargs)
-    
+
     @extend_schema(
-        summary="Update billboard status",
-        request=BillboardStatusSerializer,
-    )
-    @action(detail=True, methods=['patch'])
-    def update_status(self, request, pk=None):
-        """Update billboard active status and condition"""
-        billboard = self.get_object()
-        serializer = self.get_serializer(billboard, data=request.data, partial=True)
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
-        return Response(serializer.data)
-    
-    @extend_schema(
-        summary="Update billboard condition",
-        request=BillboardConditionSerializer,
-    )
-    @action(detail=True, methods=['patch'])
-    def update_condition(self, request, pk=None):
-        """Update billboard condition"""
-        billboard = self.get_object()
-        serializer = self.get_serializer(billboard, data=request.data, partial=True)
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
-        return Response(serializer.data)
-    
-    @extend_schema(
-        summary="Add condition to billboard",
-        request=BillboardAddConditionSerializer,
-    )
-    @action(detail=True, methods=['post'])
-    def add_condition(self, request, pk=None):
-        """Add a condition to the billboard"""
-        billboard = self.get_object()
-        serializer = BillboardAddConditionSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        
-        condition = serializer.validated_data['condition']
-        new_conditions = billboard.add_condition(condition)
-        
-        return Response({
-            'message': f'Condition "{condition}" added successfully',
-            'conditions': new_conditions,
-            'conditions_list': billboard.conditions_list
-        })
-    
-    @extend_schema(
-        summary="Remove condition from billboard",
-        request=BillboardRemoveConditionSerializer,
-    )
-    @action(detail=True, methods=['post'])
-    def remove_condition(self, request, pk=None):
-        """Remove a condition from the billboard"""
-        billboard = self.get_object()
-        serializer = BillboardRemoveConditionSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        
-        condition = serializer.validated_data['condition']
-        new_conditions = billboard.remove_condition(condition)
-        
-        return Response({
-            'message': f'Condition "{condition}" removed successfully',
-            'conditions': new_conditions,
-            'conditions_list': billboard.conditions_list
-        })
-    
-    @extend_schema(
-        summary="Set multiple conditions for billboard",
-        request=BillboardSetConditionsSerializer,
-    )
-    @action(detail=True, methods=['post'])
-    def set_conditions(self, request, pk=None):
-        """Set multiple conditions for the billboard"""
-        billboard = self.get_object()
-        serializer = BillboardSetConditionsSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        
-        conditions = serializer.validated_data['conditions']
-        new_conditions = billboard.set_conditions(conditions)
-        
-        return Response({
-            'message': 'Conditions set successfully',
-            'conditions': new_conditions,
-            'conditions_list': billboard.conditions_list
-        })
-    
-    @extend_schema(
-        summary="Clear all conditions",
-    )
-    @action(detail=True, methods=['post'])
-    def clear_conditions(self, request, pk=None):
-        """Clear all conditions and set to default"""
-        billboard = self.get_object()
-        new_conditions = billboard.clear_conditions()
-        
-        return Response({
-            'message': 'All conditions cleared successfully',
-            'conditions': new_conditions,
-            'conditions_list': billboard.conditions_list
-        })
-    
-    @extend_schema(
-        summary="Add compressed base64 image to billboard",
-        request=BillboardAddImageSerializer,
-    )
-    @action(detail=True, methods=['post'])
-    def add_image(self, request, pk=None):
-        """Add a compressed base64 encoded image to the billboard"""
-        billboard = self.get_object()
-        serializer = BillboardAddImageSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        
-        image_data = serializer.validated_data['image_data']
-        caption = serializer.validated_data.get('caption', '')
-        is_primary = serializer.validated_data.get('is_primary', False)
-        image_type = serializer.validated_data.get('image_type', 'jpeg')
-        compress = serializer.validated_data.get('compress', True)
-        quality = serializer.validated_data.get('quality', 85)
-        max_width = serializer.validated_data.get('max_width', 1920)
-        max_height = serializer.validated_data.get('max_height', 1080)
-        
-        try:
-            # Use custom compression with specified parameters
-            if compress:
-                compressed_data = Billboard.compress_image_base64(
-                    image_data, 
-                    quality=quality, 
-                    max_size=(max_width, max_height)
-                )
-                original_size = len(image_data)
-                compressed_size = len(compressed_data)
-                compression_ratio = (1 - compressed_size / original_size) * 100
-                
-                new_image = billboard.add_image(
-                    compressed_data, 
-                    caption, 
-                    is_primary, 
-                    image_type, 
-                    compress=False  # Already compressed
-                )
-                
-                return Response({
-                    'message': 'Image compressed and added successfully',
-                    'image_index': len(billboard.images) - 1,
-                    'image_count': billboard.image_count,
-                    'compression_stats': {
-                        'original_size': original_size,
-                        'compressed_size': compressed_size,
-                        'compression_ratio': round(compression_ratio, 1),
-                        'quality': quality,
-                        'max_dimensions': f"{max_width}x{max_height}"
-                    }
-                })
-            else:
-                new_image = billboard.add_image(
-                    image_data, 
-                    caption, 
-                    is_primary, 
-                    image_type, 
-                    compress=False
-                )
-                return Response({
-                    'message': 'Image added successfully (no compression)',
-                    'image_index': len(billboard.images) - 1,
-                    'image_count': billboard.image_count
-                })
-                
-        except ValueError as e:
-            return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
-    
-    @extend_schema(
-        summary="Remove image from billboard",
-        request=BillboardRemoveImageSerializer,
-    )
-    @action(detail=True, methods=['post'])
-    def remove_image(self, request, pk=None):
-        """Remove an image from the billboard"""
-        billboard = self.get_object()
-        serializer = BillboardRemoveImageSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        
-        image_index = serializer.validated_data['image_index']
-        removed_image = billboard.remove_image(image_index)
-        
-        if removed_image:
-            return Response({
-                'message': 'Image removed successfully',
-                'image_count': billboard.image_count
-            })
-        else:
-            return Response({'error': 'Invalid image index'}, status=status.HTTP_400_BAD_REQUEST)
-    
-    @extend_schema(
-        summary="Set primary image",
-        request=BillboardSetPrimaryImageSerializer,
-    )
-    @action(detail=True, methods=['post'])
-    def set_primary_image(self, request, pk=None):
-        """Set an image as primary"""
-        billboard = self.get_object()
-        serializer = BillboardSetPrimaryImageSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        
-        image_index = serializer.validated_data['image_index']
-        success = billboard.set_primary_image(image_index)
-        
-        if success:
-            return Response({
-                'message': 'Primary image set successfully',
-                'primary_image_index': image_index
-            })
-        else:
-            return Response({'error': 'Invalid image index'}, status=status.HTTP_400_BAD_REQUEST)
-    
-    @extend_schema(
-        summary="Get image data URL",
+        summary="List billboards",
+        description="Get a paginated list of all billboards with basic information including latitude and longitude",
         parameters=[
-            OpenApiParameter(name='index', type=int, description='Image index (optional)', required=False),
-        ]
-    )
-    @action(detail=True, methods=['get'])
-    def get_image(self, request, pk=None):
-        """Get image as data URL for display"""
-        billboard = self.get_object()
-        image_index = request.query_params.get('index')
-        
-        if image_index is not None:
-            try:
-                image_index = int(image_index)
-                data_url = billboard.get_image_data_url(image_index)
-                if data_url:
-                    return Response({'data_url': data_url})
-                else:
-                    return Response({'error': 'Invalid image index'}, status=status.HTTP_400_BAD_REQUEST)
-            except ValueError:
-                return Response({'error': 'Invalid image index'}, status=status.HTTP_400_BAD_REQUEST)
-        else:
-            # Return primary image
-            data_url = billboard.get_image_data_url()
-            if data_url:
-                return Response({'data_url': data_url})
-            else:
-                return Response({'error': 'No images available'}, status=status.HTTP_404_NOT_FOUND)
-    
-    @extend_schema(
-        summary="Toggle billboard active status",
-        request=BillboardActiveSerializer,
-    )
-    @action(detail=True, methods=['patch'])
-    def toggle_active(self, request, pk=None):
-        """Toggle billboard active status"""
-        billboard = self.get_object()
-        billboard.is_active = not billboard.is_active
-        billboard.save()
-        return Response({'is_active': billboard.is_active})
-    
-    @extend_schema(
-        summary="Get billboard statistics",
-        parameters=[
-            OpenApiParameter(name='days', type=int, description='Number of days to look back', default=30),
-        ]
-    )
-    @action(detail=False, methods=['get'])
-    def statistics(self, request):
-        """Get billboard statistics"""
-        days = int(request.query_params.get('days', 30))
-        start_date = timezone.now() - timedelta(days=days)
-        
-        # Get condition statistics (parse comma-separated values)
-        all_conditions = []
-        for billboard in Billboard.objects.all():
-            all_conditions.extend(billboard.conditions_list)
-        
-        condition_counts = {}
-        for condition in all_conditions:
-            condition_counts[condition] = condition_counts.get(condition, 0) + 1
-        
-        # Get location type statistics
-        location_stats = Billboard.objects.values('location_type').annotate(
-            count=Count('id')
-        ).order_by('-count')
-        
-        # Get structure type statistics
-        structure_stats = Billboard.objects.values('structure_type').annotate(
-            count=Count('id')
-        ).order_by('-count')
-        
-        # Get active vs inactive count
-        active_count = Billboard.objects.filter(is_active=True).count()
-        inactive_count = Billboard.objects.filter(is_active=False).count()
-        
-        # Get recently created billboards
-        recent_billboards = Billboard.objects.filter(
-            created_at__gte=start_date
-        ).count()
-        
-        return Response({
-            'condition_stats': condition_counts,
-            'location_stats': location_stats,
-            'structure_stats': structure_stats,
-            'active_count': active_count,
-            'inactive_count': inactive_count,
-            'total_billboards': Billboard.objects.count(),
-            'recent_billboards': recent_billboards,
-        })
-    
-    @extend_schema(
-        summary="Get billboards by condition",
-        parameters=[
-            OpenApiParameter(name='condition', type=str, description='Filter by condition'),
-        ]
-    )
-    @action(detail=False, methods=['get'])
-    def by_condition(self, request):
-        """Get billboards grouped by condition"""
-        condition = request.query_params.get('condition')
-        
-        if condition:
-            billboards = Billboard.objects.filter(condition__icontains=condition)
-        else:
-            billboards = Billboard.objects.all()
-        
-        serializer = BillboardListSerializer(billboards, many=True)
-        return Response(serializer.data)
-    
-    @extend_schema(
-        summary="Get billboards by location type",
-        parameters=[
+            OpenApiParameter(name='name', type=str, description='Filter by billboard name'),
+            OpenApiParameter(name='is_active', type=bool, description='Filter by active status'),
             OpenApiParameter(name='location_type', type=str, description='Filter by location type'),
-        ]
-    )
-    @action(detail=False, methods=['get'])
-    def by_location_type(self, request):
-        """Get billboards grouped by location type"""
-        location_type = request.query_params.get('location_type')
-        
-        if location_type:
-            billboards = Billboard.objects.filter(location_type=location_type)
-        else:
-            billboards = Billboard.objects.all()
-        
-        serializer = BillboardListSerializer(billboards, many=True)
-        return Response(serializer.data)
-    
-    @extend_schema(
-        summary="Get billboards by structure type",
-        parameters=[
             OpenApiParameter(name='structure_type', type=str, description='Filter by structure type'),
+            OpenApiParameter(name='search', type=str, description='Search in name, address, or facing info'),
+            OpenApiParameter(name='page', type=int, description='Page number'),
+            OpenApiParameter(name='page_size', type=int, description='Number of results per page'),
+        ],
+        responses={200: MonitoringBillboardListSerializer(many=True)},
+        examples=[
+            OpenApiExample(
+                'Success Response',
+                value={
+                    "count": 10,
+                    "next": "http://api.example.com/api/billboards/?page=2",
+                    "previous": None,
+                    "results": [
+                        {
+                            "id": 1,
+                            "name": "Downtown Billboard 1",
+                            "is_active": True,
+                            "latitude": "23.7937",
+                            "longitude": "90.4066",
+                            "address": "Dhaka, Bangladesh",
+                            "location_type": "urban",
+                            "structure_type": "freestanding",
+                            "created_at": "2024-01-15T10:30:00Z"
+                        }
+                    ]
+                }
+            )
         ]
     )
-    @action(detail=False, methods=['get'])
-    def by_structure_type(self, request):
-        """Get billboards grouped by structure type"""
-        structure_type = request.query_params.get('structure_type')
-        
-        if structure_type:
-            billboards = Billboard.objects.filter(structure_type=structure_type)
-        else:
-            billboards = Billboard.objects.all()
-        
-        serializer = BillboardListSerializer(billboards, many=True)
-        return Response(serializer.data)
-    
+    def list(self, request, *args, **kwargs):
+        return super().list(request, *args, **kwargs)
+
     @extend_schema(
-        summary="Get active billboards",
+        summary="Get billboard details",
+        description="Get detailed information about a specific billboard including all fields and images",
+        responses={200: MonitoringBillboardDetailSerializer},
+        examples=[
+            OpenApiExample(
+                'Success Response',
+                value={
+                    "id": 1,
+                    "name": "Downtown Monitoring Billboard 1",
+                    "is_active": True,
+                    "condition": "good,maintenance",
+                    "height_from_ground": "10.5",
+                    "panel_height": "5.0",
+                    "panel_width": "3.0",
+                    "angle": "90.0",
+                    "radius": "100.0",
+                    "location_type": "urban",
+                    "traffic_direction": "north",
+                    "facing_info": "Facing north towards main road",
+                    "obstruction_info": "No obstructions",
+                    "angle_to_road": "0.0",
+                    "road_bearing": "0.0",
+                    "road_width": "20.0",
+                    "parallel_to_road_elevation": "0.0",
+                    "structure_type": "freestanding",
+                    "type": "LED",
+                    "screen_resolution": "1920x1080",
+                    "has_sound": False,
+                    "has_night_light": True,
+                    "has_spot_light": False,
+                    "has_back_light": True,
+                    "opt_hour_info": "24/7 operation",
+                    "distance_of_closest_neighbor": "50.0",
+                    "total_neighbors": 5,
+                    "observation_zone_info": "Clear visibility zone",
+                    "visible_zone_info": "High visibility area",
+                    "latitude": "23.7937",
+                    "longitude": "90.4066",
+                    "address": "Dhaka, Bangladesh",
+                    "panel_area": "15.0",
+                    "visibility_zone_area": "31415.93",
+                    "image_count": 1,
+                    "conditions_list": ["good", "maintenance"],
+                    "primary_condition": "good",
+                    "status_summary": "good,maintenance",
+                    "images": [
+                        {
+                            "data": "data:image/jpeg;base64,/9j/4AAQ...",
+                            "caption": "Front view",
+                            "is_primary": True,
+                            "type": "jpeg"
+                        }
+                    ],
+                    "created_at": "2024-01-15T10:30:00Z",
+                    "updated_at": "2024-01-15T10:30:00Z"
+                }
+            )
+        ]
     )
-    @action(detail=False, methods=['get'])
-    def active(self, request):
-        """Get all active billboards"""
-        billboards = Billboard.objects.filter(is_active=True)
-        serializer = BillboardListSerializer(billboards, many=True)
-        return Response(serializer.data)
-    
+    def retrieve(self, request, *args, **kwargs):
+        return super().retrieve(request, *args, **kwargs)
+
     @extend_schema(
-        summary="Get inactive billboards",
+        summary="Create new billboard",
+        description="Create a new billboard with optional image compression and processing",
+        request=MonitoringBillboardCreateSerializer,
+        responses={201: MonitoringBillboardDetailSerializer},
+        examples=[
+            OpenApiExample(
+                'Create Request',
+                value={
+                    "name": "New Monitoring Billboard",
+                    "is_active": True,
+                    "condition": "good",
+                    "height_from_ground": "10.5",
+                    "panel_height": "5.0",
+                    "panel_width": "3.0",
+                    "angle": "90.0",
+                    "radius": "100.0",
+                    "location_type": "urban",
+                    "traffic_direction": "north",
+                    "facing_info": "Facing north towards main road",
+                    "obstruction_info": "No obstructions",
+                    "angle_to_road": "0.0",
+                    "road_bearing": "0.0",
+                    "road_width": "20.0",
+                    "parallel_to_road_elevation": "0.0",
+                    "structure_type": "freestanding",
+                    "type": "LED",
+                    "screen_resolution": "1920x1080",
+                    "has_sound": False,
+                    "has_night_light": True,
+                    "has_spot_light": False,
+                    "has_back_light": True,
+                    "opt_hour_info": "24/7 operation",
+                    "distance_of_closest_neighbor": "50.0",
+                    "total_neighbors": 5,
+                    "observation_zone_info": "Clear visibility zone",
+                    "visible_zone_info": "High visibility area",
+                    "latitude": "23.7937",
+                    "longitude": "90.4066",
+                    "address": "Dhaka, Bangladesh",
+                    "images": [
+                        {
+                            "data": "data:image/jpeg;base64,/9j/4AAQ...",
+                            "caption": "Front view",
+                            "is_primary": True,
+                            "type": "jpeg",
+                            "compress": True,
+                            "quality": 85
+                        }
+                    ]
+                }
+            )
+        ]
     )
-    @action(detail=False, methods=['get'])
-    def inactive(self, request):
-        """Get all inactive billboards"""
-        billboards = Billboard.objects.filter(is_active=False)
-        serializer = BillboardListSerializer(billboards, many=True)
-        return Response(serializer.data)
-    
+    def create(self, request, *args, **kwargs):
+        return super().create(request, *args, **kwargs)
+
     @extend_schema(
-        summary="Get billboards needing maintenance",
+        summary="Update billboard",
+        description="Update billboard with image compression support",
+        request=MonitoringBillboardUpdateSerializer,
+        responses={200: MonitoringBillboardDetailSerializer},
+        examples=[
+            OpenApiExample(
+                'Update Request',
+                value={
+                    "name": "Updated Monitoring Billboard Name",
+                    "is_active": False,
+                    "condition": "maintenance,damaged",
+                    "height_from_ground": "12.0",
+                    "panel_height": "6.0",
+                    "panel_width": "4.0",
+                    "angle": "95.0",
+                    "radius": "120.0",
+                    "location_type": "urban",
+                    "traffic_direction": "north",
+                    "facing_info": "Updated facing information",
+                    "obstruction_info": "Updated obstruction info",
+                    "angle_to_road": "5.0",
+                    "road_bearing": "5.0",
+                    "road_width": "25.0",
+                    "parallel_to_road_elevation": "2.0",
+                    "structure_type": "freestanding",
+                    "type": "LED",
+                    "screen_resolution": "2560x1440",
+                    "has_sound": True,
+                    "has_night_light": True,
+                    "has_spot_light": True,
+                    "has_back_light": True,
+                    "opt_hour_info": "Updated operating hours",
+                    "distance_of_closest_neighbor": "60.0",
+                    "total_neighbors": 6,
+                    "observation_zone_info": "Updated observation zone",
+                    "visible_zone_info": "Updated visibility zone",
+                    "latitude": "23.7940",
+                    "longitude": "90.4070",
+                    "address": "Updated address"
+                }
+            )
+        ]
     )
-    @action(detail=False, methods=['get'])
-    def maintenance_needed(self, request):
-        """Get billboards that need maintenance"""
-        billboards = Billboard.objects.filter(
-            Q(condition__icontains='damaged') | 
-            Q(condition__icontains='poor') | 
-            Q(condition__icontains='maintenance')
-        )
-        serializer = BillboardListSerializer(billboards, many=True)
-        return Response(serializer.data)
+    def update(self, request, *args, **kwargs):
+        return super().update(request, *args, **kwargs)
+
+    @extend_schema(
+        summary="Partial update billboard",
+        description="Partially update billboard fields",
+        request=MonitoringBillboardPartialUpdateSerializer,
+        responses={200: MonitoringBillboardDetailSerializer},
+        examples=[
+            OpenApiExample(
+                'Partial Update Request',
+                value={
+                    "name": "Updated Monitoring Billboard Name",
+                    "is_active": False,
+                    "condition": "maintenance",
+                    "screen_resolution": "1920x1080",
+                    "has_sound": True,
+                    "opt_hour_info": "Updated operating hours",
+                    "address": "Updated address"
+                }
+            )
+        ]
+    )
+    def partial_update(self, request, *args, **kwargs):
+        return super().partial_update(request, *args, **kwargs)
+
+    @extend_schema(
+        summary="Delete billboard",
+        description="Delete a billboard permanently",
+        responses={
+            204: {"description": "Billboard deleted successfully"},
+            404: {"description": "Billboard not found"}
+        }
+    )
+    def destroy(self, request, *args, **kwargs):
+        return super().destroy(request, *args, **kwargs)
