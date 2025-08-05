@@ -46,7 +46,7 @@ class BillboardViewSet(viewsets.ModelViewSet):
     """
     queryset = Billboard.objects.all()
     filter_backends = (filters.DjangoFilterBackend,)
-    filterset_fields = ['is_active', 'location_type', 'structure_type','type']
+    filterset_fields = ['is_active', 'location_type', 'structure_type', 'face', 'type']
     
     def get_serializer_class(self):
         if self.action == 'create':
@@ -69,6 +69,7 @@ class BillboardViewSet(viewsets.ModelViewSet):
         is_active = self.request.query_params.get('is_active')
         location_type = self.request.query_params.get('location_type')
         structure_type = self.request.query_params.get('structure_type')
+        face = self.request.query_params.get('face')
         search = self.request.query_params.get('search')
         
         if name:
@@ -79,6 +80,8 @@ class BillboardViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(location_type=location_type)
         if structure_type:
             queryset = queryset.filter(structure_type=structure_type)
+        if face:
+            queryset = queryset.filter(face=face)
         if search:
             queryset = queryset.filter(
                 Q(name__icontains=search) |
@@ -95,6 +98,7 @@ class BillboardViewSet(viewsets.ModelViewSet):
             OpenApiParameter(name='is_active', type=bool, description='Filter by active status'),
             OpenApiParameter(name='location_type', type=str, description='Filter by location type'),
             OpenApiParameter(name='structure_type', type=str, description='Filter by structure type'),
+            OpenApiParameter(name='face', type=int, description='Filter by face number (1-4)'),
             OpenApiParameter(name='search', type=str, description='Search in name, address, or facing info'),
             OpenApiParameter(name='page', type=int, description='Page number'),
             OpenApiParameter(name='page_size', type=int, description='Number of results per page'),
@@ -145,6 +149,7 @@ class BillboardViewSet(viewsets.ModelViewSet):
                     "radius": "100.0",
                     "location_type": "urban",
                     "traffic_direction": "north",
+                    "face": 1,
                     "facing_info": "Facing north towards main road",
                     "obstruction_info": "No obstructions",
                     "angle_to_road": "0.0",
@@ -204,6 +209,7 @@ class BillboardViewSet(viewsets.ModelViewSet):
                     "radius": "100.0",
                     "location_type": "urban",
                     "traffic_direction": "north",
+                    "face": 1,
                     "facing_info": "Facing north towards main road",
                     "obstruction_info": "No obstructions",
                     "angle_to_road": "0.0",

@@ -254,7 +254,8 @@ class ReportAPIView(APIView):
             "time_slot_wise_impressions": timeSlotWiseImpression,
             "division_wise_impressions": divisionWiseImpression,
             "location_type_wise_impressions": locationTypeWiseImpression,
-            "billboard_wise_impressions": billboardWiseImpression
+            "billboard_wise_impressions": billboardWiseImpression,
+            "division_list": bangladesh_divisions
         }
 
         return Response(json_data, status=status.HTTP_200_OK)

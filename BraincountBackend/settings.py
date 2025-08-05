@@ -27,7 +27,11 @@ SECRET_KEY = 'django-insecure-_h8qj@ulkts%cx#jh8esm=+3aox7@ea_^&-j0em4su1$7=#-$&
 DEBUG = True
 CORS_ALLOW_ALL_ORIGINS = True
 CORS_ALLOW_CREDENTIALS = True
-ALLOWED_HOSTS = ['*']
+ALLOWED_HOSTS = ['*','']
+CORS_ALLOWED_ORIGINS = [
+    "https://6905c8f672b1.ngrok-free.app",
+]
+
 # CSRF_TRUSTED_ORIGINS = [
 #     'http://localhost:3000',
 #     'http://127.0.0.1:3000',
@@ -82,6 +86,9 @@ SIMPLE_JWT = {
 REST_FRAMEWORK = {
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
     'DEFAULT_PAGINATION_CLASS': 'shared.pagination.CustomPageNumberPagination',
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
+    ],
     'PAGE_SIZE': 10,
 }
 

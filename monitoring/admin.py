@@ -6,8 +6,8 @@ from django.utils.html import format_html
 
 class BillboardAdmin(admin.ModelAdmin):
     """Admin interface for Billboard model"""
-    list_display = ['name', 'location_type', 'structure_type', 'is_active', 'condition_summary', 'image_count', 'created_at']
-    list_filter = ['location_type', 'structure_type', 'is_active', 'created_at']
+    list_display = ['name', 'location_type', 'structure_type', 'face', 'is_active', 'condition_summary', 'image_count', 'created_at']
+    list_filter = ['location_type', 'structure_type', 'face', 'is_active', 'created_at']
     search_fields = ['name', 'address', 'condition']
     readonly_fields = ['created_at', 'updated_at', 'image_count', 'primary_image']
     filter_horizontal = []
@@ -23,7 +23,7 @@ class BillboardAdmin(admin.ModelAdmin):
             'fields': ('height_from_ground', 'panel_height', 'panel_width', 'angle', 'radius')
         }),
         ('Traffic & Visibility', {
-            'fields': ('traffic_direction', 'facing_info', 'obstruction_info', 'angle_to_road')
+            'fields': ('traffic_direction', 'face', 'facing_info', 'obstruction_info', 'angle_to_road')
         }),
         ('Road Information', {
             'fields': ('road_bearing', 'road_width', 'parallel_to_road_elevation')

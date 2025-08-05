@@ -110,11 +110,17 @@ class ClientViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         """Filter queryset based on user permissions"""
         user = self.request.user
-        if user.is_superuser or user.is_staff:
-            return Client.objects.select_related('user', 'stuff')
+        
+        # Check if user is authenticated
+        if not user.is_authenticated:
+            return Client.objects.none()
+        
+        # Admin users can see all clients
+        if user.is_superuser or user.is_staff or user.groups.filter(name='admin').exists():
+            return Client.objects.select_related('user')
         else:
             # Regular users can only see their own client profile
-            return Client.objects.filter(user=user).select_related('user', 'stuff')
+            return Client.objects.filter(user=user).select_related('user')
 
     @extend_schema(
         summary="Register new client",
@@ -185,6 +191,12 @@ class StuffViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         """Filter queryset based on user permissions"""
         user = self.request.user
+        
+        # Check if user is authenticated
+        if not user.is_authenticated:
+            return Stuff.objects.none()
+        
+        # Admin users can see all staff
         if user.is_superuser or user.is_staff:
             return Stuff.objects.select_related('user')
         else:

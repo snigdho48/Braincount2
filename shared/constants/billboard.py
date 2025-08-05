@@ -18,6 +18,16 @@ BILLBOARD_TYPE =[
  
 ]
 
+FACING_INFO_CHOICES = [
+    (1,1),
+    (2,2),
+    (3,3),
+    (4,4),
+]
+
+
+DEFAULT_FACING_INFO =1
+
 # Monthly Visit Choices for Campaigns
 MONTHLY_VISIT_CHOICES = [
     (1, '1'),

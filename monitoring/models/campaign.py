@@ -39,6 +39,13 @@ class Campaign(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
     is_active = models.BooleanField(default=True)
     
+    # XLSX Data Storage
+    xlsx_data = models.JSONField(
+        null=True, 
+        blank=True, 
+        help_text="Stored XLSX data as JSON with compression metadata"
+    )
+    
     # User ownership
     user = models.ForeignKey(
         CustomUser, 
@@ -157,4 +164,374 @@ class Campaign(models.Model):
     
     def get_billboards_by_condition(self, condition):
         """Get billboards filtered by condition"""
-        return self.billboards.filter(condition__icontains=condition) 
+        return self.billboards.filter(condition__icontains=condition)
+    
+    def upload_xlsx_data(self, base64_data, compress=True, quality=85):
+        """
+        Upload and process XLSX data from base64 string with compression
+        
+        Args:
+            base64_data (str): Base64 encoded XLSX file data
+            compress (bool): Whether to compress the data
+            quality (int): Compression quality (1-100)
+        
+        Returns:
+            dict: Processed and stored data
+        """
+        import base64
+        import json
+        import gzip
+        import zlib
+        import io
+        import pandas as pd
+        
+        try:
+            # Validate input
+            if not base64_data or not isinstance(base64_data, str):
+                raise ValueError("Invalid base64_data: must be a non-empty string")
+            
+            # Clean the base64 data
+            base64_data = base64_data.strip()
+            
+            # Handle different data URL formats
+            if base64_data.startswith('data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,'):
+                base64_data = base64_data.split(',')[1]
+            elif base64_data.startswith('data:application/json;base64,'):
+                base64_data = base64_data.split(',')[1]
+            
+            # Validate base64 format
+            try:
+                # Test if it's valid base64
+                base64.b64decode(base64_data)
+            except Exception as e:
+                raise ValueError(f"Invalid base64 format: {str(e)}")
+            
+            # Decode base64 to bytes
+            decoded_bytes = base64.b64decode(base64_data)
+            
+            # Check if decoded data is empty
+            if not decoded_bytes:
+                raise ValueError("Decoded base64 data is empty")
+            
+            # Try to read as XLSX file first
+            try:
+                # Read XLSX file using pandas
+                xlsx_file = io.BytesIO(decoded_bytes)
+                df = pd.read_excel(xlsx_file, engine='openpyxl')
+                
+                # Convert DataFrame to JSON-serializable format
+                data = {
+                    'sheets': {},
+                    'metadata': {
+                        'total_rows': len(df),
+                        'total_columns': len(df.columns),
+                        'columns': df.columns.tolist(),
+                        'file_type': 'xlsx'
+                    }
+                }
+                
+                # Convert DataFrame to records (list of dictionaries)
+                data['sheets']['Sheet1'] = df.to_dict('records')
+                
+            except Exception as xlsx_error:
+                # If XLSX reading fails, try to decode as JSON
+                try:
+                    # Try different encodings with better error handling
+                    encodings_to_try = ['utf-8', 'latin-1', 'cp1252', 'iso-8859-1']
+                    json_string = None
+                    used_encoding = None
+                    
+                    for encoding in encodings_to_try:
+                        try:
+                            json_string = decoded_bytes.decode(encoding)
+                            used_encoding = encoding
+                            break
+                        except UnicodeDecodeError:
+                            continue
+                    
+                    if json_string is None:
+                        # If all encodings fail, try to decode with error handling
+                        try:
+                            json_string = decoded_bytes.decode('utf-8', errors='replace')
+                            used_encoding = 'utf-8 (with error replacement)'
+                        except Exception as e:
+                            raise ValueError(f"Unable to decode base64 data with any supported encoding. Error: {str(e)}")
+                    
+                    # Validate JSON format
+                    try:
+                        data = json.loads(json_string)
+                    except json.JSONDecodeError as e:
+                        raise ValueError(f"Invalid JSON format: {str(e)}. Used encoding: {used_encoding}")
+                        
+                except Exception as json_error:
+                    raise ValueError(f"Failed to process data as XLSX file: {str(xlsx_error)}. Also failed to process as JSON: {str(json_error)}")
+            
+            # Compress if requested
+            if compress:
+                # Convert to JSON string for compression
+                json_bytes = json.dumps(data, separators=(',', ':')).encode('utf-8')
+                
+                # Use gzip compression
+                compressed_data = gzip.compress(json_bytes, compresslevel=min(9, max(1, quality // 10)))
+                
+                # Store compressed data as base64
+                compressed_base64 = base64.b64encode(compressed_data).decode('utf-8')
+                
+                # Store only compressed data
+                self.xlsx_data = {
+                    'compressed_data': compressed_base64,
+                    'compression_info': {
+                        'compressed': True,
+                        'original_size': len(json_bytes),
+                        'compressed_size': len(compressed_data),
+                        'compression_ratio': round(len(compressed_data) / len(json_bytes) * 100, 2),
+                        'quality': quality,
+                        'compression_type': 'gzip'
+                    },
+                    'upload_info': {
+                        'uploaded_at': timezone.now().isoformat(),
+                        'data_type': 'xlsx_json'
+                    }
+                }
+            else:
+                # Store uncompressed data
+                self.xlsx_data = {
+                    'original_data': data,
+                    'compression_info': {
+                        'compressed': False,
+                        'original_size': len(json.dumps(data, separators=(',', ':')).encode('utf-8')),
+                        'compressed_size': None,
+                        'compression_ratio': None,
+                        'quality': None,
+                        'compression_type': None
+                    },
+                    'upload_info': {
+                        'uploaded_at': timezone.now().isoformat(),
+                        'data_type': 'xlsx_json'
+                    }
+                }
+            
+            self.save(update_fields=['xlsx_data', 'updated_at'])
+            return self.xlsx_data
+            
+        except Exception as e:
+            raise ValueError(f"Failed to process XLSX data: {str(e)}")
+    
+    def get_xlsx_data(self, decompress=True):
+        """
+        Retrieve XLSX data with optional decompression
+        
+        Args:
+            decompress (bool): Whether to decompress the data if it's compressed
+        
+        Returns:
+            dict: The XLSX data
+        """
+        if not self.xlsx_data:
+            return None
+        
+        try:
+            if decompress and self.xlsx_data.get('compressed_data'):
+                import base64
+                import json
+                import gzip
+                
+                # Decode compressed base64 data
+                compressed_data = base64.b64decode(self.xlsx_data['compressed_data'])
+                
+                # Decompress
+                json_bytes = gzip.decompress(compressed_data)
+                
+                # Parse JSON with better encoding handling
+                try:
+                    return json.loads(json_bytes.decode('utf-8'))
+                except UnicodeDecodeError:
+                    # Try alternative encodings
+                    for encoding in ['latin-1', 'cp1252', 'iso-8859-1']:
+                        try:
+                            return json.loads(json_bytes.decode(encoding))
+                        except UnicodeDecodeError:
+                            continue
+                    # If all fail, use error handling
+                    return json.loads(json_bytes.decode('utf-8', errors='replace'))
+            else:
+                # If no compressed data, return original data (for backward compatibility)
+                return self.xlsx_data.get('original_data')
+                
+        except Exception as e:
+            raise ValueError(f"Failed to retrieve XLSX data: {str(e)}")
+    
+    def get_compression_info(self):
+        """
+        Get compression information for XLSX data
+        
+        Returns:
+            dict: Compression information or None
+        """
+        return self.xlsx_data.get('compression_info') if self.xlsx_data else None
+    
+    def clear_xlsx_data(self):
+        """Clear XLSX data from the campaign"""
+        self.xlsx_data = None
+        self.save(update_fields=['xlsx_data', 'updated_at'])
+    
+    def update_xlsx_data(self, base64_data, compress=True, quality=85):
+        """
+        Update existing XLSX data with new base64 string and compression
+        
+        Args:
+            base64_data (str): New base64 encoded XLSX file data or JSON data
+            compress (bool): Whether to compress the data
+            quality (int): Compression quality (1-100)
+        
+        Returns:
+            dict: Updated and stored data
+        """
+        import base64
+        import json
+        import gzip
+        import io
+        import pandas as pd
+        
+        try:
+            # Validate input
+            if not base64_data or not isinstance(base64_data, str):
+                raise ValueError("Invalid base64_data: must be a non-empty string")
+            
+            # Clean the base64 data
+            base64_data = base64_data.strip()
+            
+            # Handle different data URL formats
+            if base64_data.startswith('data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,'):
+                base64_data = base64_data.split(',')[1]
+            elif base64_data.startswith('data:application/json;base64,'):
+                base64_data = base64_data.split(',')[1]
+            
+            # Validate base64 format
+            try:
+                decoded_bytes = base64.b64decode(base64_data)
+            except Exception as e:
+                raise ValueError(f"Invalid base64 format: {str(e)}")
+            
+            # Check if decoded data is empty
+            if not decoded_bytes:
+                raise ValueError("Decoded base64 data is empty")
+            
+            # Try to read as XLSX file first
+            try:
+                # Read XLSX file using pandas
+                xlsx_file = io.BytesIO(decoded_bytes)
+                df = pd.read_excel(xlsx_file, engine='openpyxl')
+                
+                # Convert DataFrame to JSON-serializable format
+                data = {
+                    'sheets': {},
+                    'metadata': {
+                        'total_rows': len(df),
+                        'total_columns': len(df.columns),
+                        'columns': df.columns.tolist(),
+                        'file_type': 'xlsx'
+                    }
+                }
+                
+                # Convert DataFrame to records (list of dictionaries)
+                data['sheets']['Sheet1'] = df.to_dict('records')
+                
+            except Exception as xlsx_error:
+                # If XLSX reading fails, try to decode as JSON
+                try:
+                    # Try different encodings with better error handling
+                    encodings_to_try = ['utf-8', 'latin-1', 'cp1252', 'iso-8859-1']
+                    json_string = None
+                    used_encoding = None
+                    
+                    for encoding in encodings_to_try:
+                        try:
+                            json_string = decoded_bytes.decode(encoding)
+                            used_encoding = encoding
+                            break
+                        except UnicodeDecodeError:
+                            continue
+                    
+                    if json_string is None:
+                        # If all encodings fail, try to decode with error handling
+                        try:
+                            json_string = decoded_bytes.decode('utf-8', errors='replace')
+                            used_encoding = 'utf-8 (with error replacement)'
+                        except Exception as e:
+                            raise ValueError(f"Unable to decode base64 data with any supported encoding. Error: {str(e)}")
+                    
+                    # Validate JSON format
+                    try:
+                        data = json.loads(json_string)
+                    except json.JSONDecodeError as e:
+                        raise ValueError(f"Invalid JSON format: {str(e)}. Used encoding: {used_encoding}")
+                        
+                except Exception as json_error:
+                    raise ValueError(f"Failed to process data as XLSX file: {str(xlsx_error)}. Also failed to process as JSON: {str(json_error)}")
+            
+            # Get existing compression info for comparison
+            old_compression_info = self.xlsx_data.get('compression_info') if self.xlsx_data else None
+            
+            # Compress if requested
+            if compress:
+                # Convert to JSON string for compression
+                json_bytes = json.dumps(data, separators=(',', ':')).encode('utf-8')
+                
+                # Use gzip compression
+                compressed_data = gzip.compress(json_bytes, compresslevel=min(9, max(1, quality // 10)))
+                
+                # Store compressed data as base64
+                compressed_base64 = base64.b64encode(compressed_data).decode('utf-8')
+                
+                # Update with new data
+                self.xlsx_data = {
+                    'compressed_data': compressed_base64,
+                    'compression_info': {
+                        'compressed': True,
+                        'original_size': len(json_bytes),
+                        'compressed_size': len(compressed_data),
+                        'compression_ratio': round(len(compressed_data) / len(json_bytes) * 100, 2),
+                        'quality': quality,
+                        'compression_type': 'gzip'
+                    },
+                    'upload_info': {
+                        'uploaded_at': timezone.now().isoformat(),
+                        'updated_at': timezone.now().isoformat(),
+                        'data_type': 'xlsx_json',
+                        'is_update': True
+                    },
+                    'update_history': {
+                        'previous_compression_info': old_compression_info,
+                        'update_count': (self.xlsx_data.get('update_history', {}).get('update_count', 0) + 1) if self.xlsx_data else 1
+                    }
+                }
+            else:
+                # Store uncompressed data
+                self.xlsx_data = {
+                    'original_data': data,
+                    'compression_info': {
+                        'compressed': False,
+                        'original_size': len(json.dumps(data, separators=(',', ':')).encode('utf-8')),
+                        'compressed_size': None,
+                        'compression_ratio': None,
+                        'quality': None,
+                        'compression_type': None
+                    },
+                    'upload_info': {
+                        'uploaded_at': timezone.now().isoformat(),
+                        'updated_at': timezone.now().isoformat(),
+                        'data_type': 'xlsx_json',
+                        'is_update': True
+                    },
+                    'update_history': {
+                        'previous_compression_info': old_compression_info,
+                        'update_count': (self.xlsx_data.get('update_history', {}).get('update_count', 0) + 1) if self.xlsx_data else 1
+                    }
+                }
+            
+            self.save(update_fields=['xlsx_data', 'updated_at'])
+            return self.xlsx_data
+            
+        except Exception as e:
+            raise ValueError(f"Failed to update XLSX data: {str(e)}") 

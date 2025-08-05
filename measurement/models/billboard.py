@@ -3,7 +3,7 @@ from django.utils import timezone
 from shared.constants import (
     LOCATION_TYPE_CHOICES, TRAFFIC_DIRECTION_CHOICES, STRUCTURE_TYPE_CHOICES,
     DEFAULT_LOCATION_TYPE, DEFAULT_TRAFFIC_DIRECTION, DEFAULT_STRUCTURE_TYPE,
-    DEFAULT_TOTAL_NEIGHBORS
+    DEFAULT_TOTAL_NEIGHBORS,FACING_INFO_CHOICES,DEFAULT_FACING_INFO
 )
 from authentication.models import CustomUser
 import base64
@@ -67,6 +67,10 @@ class Billboard(models.Model):
         max_length=15, 
         choices=TRAFFIC_DIRECTION_CHOICES,
         default=DEFAULT_TRAFFIC_DIRECTION
+    )
+    face = models.IntegerField(
+        choices=FACING_INFO_CHOICES,
+        default=DEFAULT_FACING_INFO
     )
     
     # Facing and Visibility

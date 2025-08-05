@@ -20,15 +20,16 @@ class MonitoringBillboardListSerializer(serializers.ModelSerializer):
     
     conditions_list = serializers.ReadOnlyField()
     primary_condition = serializers.ReadOnlyField()
-    
+    size = serializers.SerializerMethodField(read_only=True)
     class Meta:
         model = Billboard
         fields = (
             'id', 'name', 'is_active', 'condition', 'conditions_list', 'primary_condition',
-            'location_type', 'structure_type', 'latitude', 'longitude', 'address', 
-            'created_at', 'updated_at'
+            'location_type', 'structure_type', 'latitude', 'longitude', 'address', 'latitude','longitude','size','type',
+            'created_at', 'updated_at','address','face'
         )
-
+    def get_size(self, obj):
+        return f"{obj.panel_width} x {obj.panel_height}"
 
 class MonitoringBillboardDetailSerializer(serializers.ModelSerializer):
     """Serializer for detailed Billboard view"""
@@ -97,7 +98,6 @@ class MonitoringBillboardCreateSerializer(serializers.ModelSerializer):
             # Validate required fields
             if 'data' not in image_data:
                 raise serializers.ValidationError("Image data is required")
-            
             # Validate base64 data
             try:
                 data = image_data['data']
@@ -106,7 +106,6 @@ class MonitoringBillboardCreateSerializer(serializers.ModelSerializer):
                 base64.b64decode(data)
             except Exception as e:
                 raise serializers.ValidationError(f"Invalid base64 image data: {str(e)}")
-            
             # Set defaults
             image_data.setdefault('type', 'jpeg')
             image_data.setdefault('caption', '')
@@ -146,6 +145,7 @@ class MonitoringBillboardUpdateSerializer(serializers.ModelSerializer):
         read_only_fields = ('created_at', 'updated_at')
     
     def validate_images(self, value):
+        print(len(value))
         """Validate images data"""
         for image_data in value:
             # Validate required fields
@@ -238,6 +238,7 @@ class MonitoringBillboardPartialUpdateSerializer(serializers.ModelSerializer):
         # Process images if provided (adds to existing images)
         if images_data is not None:
             # Add new images to existing ones
+            instance.images= []
             for image_data in images_data:
                 data = image_data.get('data')
                 caption = image_data.get('caption', '')
@@ -245,12 +246,9 @@ class MonitoringBillboardPartialUpdateSerializer(serializers.ModelSerializer):
                 image_type = image_data.get('type', 'jpeg')
                 compress = image_data.get('compress', True)
                 quality = image_data.get('quality', 85)
-                
+
                 # Use the existing add_image method
                 instance.add_image(data, caption, is_primary, image_type, compress, quality)
-        
+
         instance.save()
         return instance
-
-
- 

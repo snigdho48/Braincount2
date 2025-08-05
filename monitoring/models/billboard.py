@@ -3,7 +3,7 @@ from django.utils import timezone
 from shared.constants import (
     LOCATION_TYPE_CHOICES, TRAFFIC_DIRECTION_CHOICES, STRUCTURE_TYPE_CHOICES,
     DEFAULT_LOCATION_TYPE, DEFAULT_TRAFFIC_DIRECTION, DEFAULT_STRUCTURE_TYPE,
-    DEFAULT_TOTAL_NEIGHBORS, CONDITION_CHOICES,DEFAULT_BILLBOARD_TYPE
+    DEFAULT_TOTAL_NEIGHBORS, CONDITION_CHOICES,DEFAULT_BILLBOARD_TYPE,FACING_INFO_CHOICES,DEFAULT_FACING_INFO
 )
 from authentication.models import CustomUser
 import base64
@@ -167,7 +167,10 @@ class Billboard(models.Model):
         blank=True, 
         help_text="Visible zone details"
     )
-    
+    face = models.IntegerField(
+        choices=FACING_INFO_CHOICES,
+        default=DEFAULT_FACING_INFO
+    )
     # Geographic Information
     latitude = models.DecimalField(
         max_digits=10, 

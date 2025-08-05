@@ -34,28 +34,33 @@ class UserSerializer(serializers.ModelSerializer):
         fields = ('username', 'password', 'email')
 
     def validate_username(self, value):
-        if CustomUser.objects.filter(username=value).exists():
+        # Only validate if this is a new user (instance is None)
+        if not self.instance and CustomUser.objects.filter(username=value).exists():
             raise serializers.ValidationError('Username already exists')
         return value
 
     def validate_email(self, value):
-        if CustomUser.objects.filter(email=value).exists():
-            raise serializers.ValidationError('Email already exists')
+        # Only validate if this is a new user or email is being changed
+        if value:
+            existing_user = CustomUser.objects.filter(email=value)
+            if self.instance:
+                existing_user = existing_user.exclude(id=self.instance.id)
+            if existing_user.exists():
+                raise serializers.ValidationError('Email already exists')
         return value
 
 # Serializer for client model with nested user serializer
 class ClientSerializer(serializers.ModelSerializer):
     user = UserSerializer()
-    stuff = serializers.PrimaryKeyRelatedField(queryset=Stuff.objects.all(), write_only=True)
     
     class Meta:
         model = Client
-        fields = ('uuid', 'user', 'address', 'phone_number', 'stuff')
+        fields = ('uuid', 'user', 'address', 'phone_number','id')
 
     def create(self, validated_data):
         user_data = validated_data.pop('user')
         user = CustomUser.objects.create_user(**user_data)
-        group = Group.objects.get_or_create(name='Client')[0]
+        group = Group.objects.get_or_create(name='client')[0]
         user.groups.add(group)
         validated_data['user'] = user
         return Client.objects.create(**validated_data)
@@ -71,7 +76,7 @@ class StuffSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         user_data = validated_data.pop('user')
         user = CustomUser.objects.create_user(**user_data)
-        group = Group.objects.get_or_create(name='Stuff')[0]
+        group = Group.objects.get_or_create(name='staff')[0]
         user.groups.add(group)
         validated_data['user'] = user
         return Stuff.objects.create(**validated_data)

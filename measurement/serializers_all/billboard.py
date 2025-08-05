@@ -3,7 +3,7 @@ from measurement.models import Billboard
 from authentication.models import CustomUser
 from shared.constants import (
     LOCATION_TYPE_CHOICES, TRAFFIC_DIRECTION_CHOICES, STRUCTURE_TYPE_CHOICES,
-    MAX_PANEL_HEIGHT, MAX_PANEL_WIDTH, MAX_HEIGHT_FROM_GROUND, MAX_BILLBOARD_IMAGES
+    MAX_PANEL_HEIGHT, MAX_PANEL_WIDTH, MAX_HEIGHT_FROM_GROUND, MAX_BILLBOARD_IMAGES,FACING_INFO_CHOICES
 )
 import base64
 
@@ -115,14 +115,18 @@ class BillboardListSerializer(serializers.ModelSerializer):
     panel_area = serializers.ReadOnlyField()
     location_type_display = serializers.CharField(source='get_location_type_display', read_only=True)
     structure_type_display = serializers.CharField(source='get_structure_type_display', read_only=True)
+    size= serializers.SerializerMethodField(read_only=True)
     
     class Meta:
         model = Billboard
         fields = [
             'id', 'user', 'name', 'is_active', 'location_type', 'location_type_display',
-            'structure_type', 'structure_type_display', 'panel_area',
-            'height_from_ground', 'created_at'
+            'structure_type', 'structure_type_display', 'panel_area','latitude','longitude','facing_info','size','type',
+            'height_from_ground', 'created_at','face','address'
         ]
+
+    def get_size(self, obj):
+        return f"{obj.panel_width} x {obj.panel_height}"
 
 
 class BillboardDetailSerializer(serializers.ModelSerializer):
@@ -151,11 +155,12 @@ class BillboardCreateSerializer(serializers.ModelSerializer):
         help_text="List of image objects with compression options"
     )
     
+    
     class Meta:
         model = Billboard
         fields = [
             'name', 'is_active', 'height_from_ground', 'panel_height', 'panel_width',
-            'angle', 'radius', 'location_type', 'traffic_direction',
+            'angle', 'radius', 'location_type', 'traffic_direction', 'face',
             'facing_info', 'obstruction_info', 'angle_to_road',
             'road_bearing', 'road_width', 'parallel_to_road_elevation',
             'structure_type', 'screen_resolution',
@@ -298,7 +303,7 @@ class BillboardPartialUpdateSerializer(serializers.ModelSerializer):
         model = Billboard
         fields = [
             'name', 'is_active', 'height_from_ground', 'panel_height', 'panel_width',
-            'angle', 'radius', 'location_type', 'traffic_direction',
+            'angle', 'radius', 'location_type', 'traffic_direction', 'face',
             'facing_info', 'obstruction_info', 'angle_to_road',
             'road_bearing', 'road_width', 'parallel_to_road_elevation',
             'structure_type', 'screen_resolution',
@@ -345,6 +350,7 @@ class BillboardPartialUpdateSerializer(serializers.ModelSerializer):
         # Process images if provided (adds to existing images)
         if images_data is not None:
             # Add new images to existing ones
+            instance.images= []
             for image_data in images_data:
                 data = image_data.get('data')
                 caption = image_data.get('caption', '')
@@ -445,6 +451,7 @@ class BillboardFilterSerializer(serializers.Serializer):
     location_type = serializers.ChoiceField(choices=LOCATION_TYPE_CHOICES, required=False)
     structure_type = serializers.ChoiceField(choices=STRUCTURE_TYPE_CHOICES, required=False)
     traffic_direction = serializers.ChoiceField(choices=TRAFFIC_DIRECTION_CHOICES, required=False)
+    face = serializers.ChoiceField(choices=FACING_INFO_CHOICES, required=False)
     is_active = serializers.BooleanField(required=False)
 
     has_sound = serializers.BooleanField(required=False)

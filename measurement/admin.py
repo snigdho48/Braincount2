@@ -6,11 +6,11 @@ from django.utils.html import mark_safe
 @admin.register(Billboard)
 class BillboardAdmin(admin.ModelAdmin):
     list_display = (
-        'name', 'location_type', 'structure_type', 'panel_area', 
+        'name', 'location_type', 'structure_type', 'face', 'panel_area', 
         'height_from_ground', 'image_count', 'is_active', 'created_at'
     )
     list_filter = (
-        'location_type', 'structure_type', 'traffic_direction', 
+        'location_type', 'structure_type', 'traffic_direction', 'face',
         'is_active', 'has_sound', 'has_night_light', 'has_spot_light', 
         'has_back_light', 'created_at'
     )
@@ -29,7 +29,7 @@ class BillboardAdmin(admin.ModelAdmin):
             'fields': ('height_from_ground', 'panel_height', 'panel_width', 'panel_area')
         }),
         ('Location & Positioning', {
-            'fields': ('angle', 'radius', 'location_type', 'traffic_direction', 'visibility_zone_area')
+            'fields': ('angle', 'radius', 'location_type', 'traffic_direction', 'face', 'visibility_zone_area')
         }),
         ('Facing & Visibility', {
             'fields': ('facing_info', 'obstruction_info', 'angle_to_road')
@@ -127,7 +127,7 @@ class CampaignAdmin(admin.ModelAdmin):
             'fields': ('is_running', 'is_upcoming', 'is_completed')
         }),
         ('Billboard Association', {
-            'fields': ('billboards', 'billboard_count', 'active_billboard_count')
+            'fields': ('billboards', 'billboard_count', 'active_billboard_count','xlsx_data')
         }),
         ('Timestamps', {
             'fields': ('created_at', 'updated_at'),
